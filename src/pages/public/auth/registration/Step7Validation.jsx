@@ -2,15 +2,21 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle, ArrowRight, Copy } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import authService from '../../../../services/authService';
 
 const Step7Validation = () => {
     const navigate = useNavigate();
     const [accountNumber, setAccountNumber] = useState('');
 
     useEffect(() => {
-        // Generate a random unique account number
-        const randomId = Math.floor(10000000 + Math.random() * 90000000);
-        setAccountNumber(`FNE-${randomId}`);
+        // Get the actual account number from the stored user data
+        const user = authService.getStoredUser();
+        if (user?.vendor?.account_number) {
+            setAccountNumber(user.vendor.account_number);
+        } else {
+            // Fallback: try to refresh user data
+            setAccountNumber('Chargement...');
+        }
     }, []);
 
     const copyToClipboard = () => {

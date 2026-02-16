@@ -10,6 +10,8 @@ import FaqPage from '../pages/public/static/FaqPage';
 import ServicesPage from '../pages/public/static/ServicesPage';
 import ContactPage from '../pages/public/static/ContactPage';
 import PublicToolPage from '../pages/public/tools/PublicToolPage';
+import ClientPaymentPage from '../pages/public/payment/ClientPaymentPage';
+import PaymentSimulatePage from '../pages/public/payment/PaymentSimulatePage';
 
 // Auth
 import PublicLogin from '../auth/PublicLogin';
@@ -33,7 +35,9 @@ import ClientCreatePage from '../pages/shared/clients/ClientCreatePage';
 import PaymentListPage from '../pages/shared/payments/PaymentListPage';
 import CommissionListPage from '../pages/shared/commissions/CommissionListPage';
 import PayoutListPage from '../pages/shared/payouts/PayoutListPage';
+import SubscriptionPage from '../pages/shared/subscription/SubscriptionPage';
 import SettingsPage from '../pages/shared/settings/SettingsPage';
+import NotificationPage from '../pages/admin/notifications/NotificationPage';
 
 // Guards & Roles
 import RequireRole from '../auth/RequireRole';
@@ -50,6 +54,12 @@ export const PublicRoutes = (
         <Route path="/faq" element={<FaqPage />} />
         <Route path="/contact" element={<ContactPage />} />
         <Route path="/tools/:type" element={<PublicToolPage />} />
+
+        {/* Payment Page - Public access with unique token */}
+        <Route path="/pay/:token" element={<ClientPaymentPage />} />
+
+        {/* Payment Simulation Page (Development only) */}
+        <Route path="/payment/simulate/:transactionId" element={<PaymentSimulatePage />} />
 
         {/* Auth Routes */}
         <Route path="/auth/login" element={<PublicLogin />} />
@@ -80,8 +90,10 @@ export const PublicRoutes = (
                 <Route path="payments" element={<PaymentListPage />} />
                 <Route path="commissions" element={<CommissionListPage />} />
                 <Route path="payouts" element={<PayoutListPage />} />
+                <Route path="subscription" element={<SubscriptionPage />} />
                 {/* */}
                 <Route path="settings" element={<SettingsPage />} />
+                <Route path="notifications" element={<NotificationPage />} />
                 {/* */}
             </Route>
         </Route>

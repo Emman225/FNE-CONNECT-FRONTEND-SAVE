@@ -1,4 +1,3 @@
-import React from 'react';
 import { Building2, User, Globe, Landmark } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -6,19 +5,19 @@ const Step2Identite = ({ data, updateData, onNext, onBack }) => {
 
     // Validation Logic
     const validate = () => {
-        if (!data.clientType) {
-            toast.error('Veuillez sélectionner un type d\'activité.');
+        if (!data.vendorType) {
+            toast.error('Veuillez sélectionner un type de vendeur.');
             return false;
         }
 
         const requiredFields = {
-            'B2B': ['clientNcc', 'clientName', 'clientPhone', 'clientEmail'],
-            'B2C': ['clientName'],
-            'B2F': ['clientName', 'currency', 'exchangeRate'],
-            'B2G': ['clientName']
+            'B2B': ['vendorNcc', 'vendorName', 'vendorPhone', 'vendorEmail', 'contactName', 'contactFunction', 'contactPhone'],
+            'B2C': ['vendorName'],
+            'B2F': ['vendorName', 'currency', 'exchangeRate', 'contactName', 'contactFunction', 'contactPhone'],
+            'B2G': ['vendorName', 'contactName', 'contactFunction', 'contactPhone']
         };
 
-        const currentRequired = requiredFields[data.clientType] || [];
+        const currentRequired = requiredFields[data.vendorType] || [];
         for (const field of currentRequired) {
             if (!data[field]) {
                 toast.error(`Veuillez remplir le champ obligatoire : ${getFieldLabel(field)}`);
@@ -37,25 +36,28 @@ const Step2Identite = ({ data, updateData, onNext, onBack }) => {
 
     const getFieldLabel = (field) => {
         const labels = {
-            clientNcc: 'NCC du client',
-            clientName: 'Nom du client / Société',
-            clientPhone: 'Téléphone',
-            clientEmail: 'Email',
+            vendorNcc: 'NCC du vendeur',
+            vendorName: 'Nom du vendeur / Société',
+            vendorPhone: 'Téléphone',
+            vendorEmail: 'Email',
             currency: 'Devise',
-            exchangeRate: 'Taux de change'
+            exchangeRate: 'Taux de change',
+            contactName: 'Nom et Prénoms (Contact)',
+            contactFunction: 'Fonction (Contact)',
+            contactPhone: 'Téléphone (Contact)'
         };
         return labels[field] || field;
     };
 
-    const renderClientTypeCard = (type, icon, title, description) => (
+    const renderVendorTypeCard = (type, icon, title, description) => (
         <div
-            onClick={() => updateData({ clientType: type })}
+            onClick={() => updateData({ vendorType: type })}
             style={{
-                border: data.clientType === type ? '2px solid var(--primary)' : '1px solid var(--border-color)',
+                border: data.vendorType === type ? '2px solid var(--primary)' : '1px solid var(--border-color)',
                 borderRadius: 'var(--radius-md)',
                 padding: '1rem',
                 cursor: 'pointer',
-                backgroundColor: data.clientType === type ? 'rgba(59, 130, 246, 0.05)' : 'white',
+                backgroundColor: data.vendorType === type ? 'rgba(59, 130, 246, 0.05)' : 'white',
                 transition: 'all 0.2s',
                 display: 'flex',
                 alignItems: 'center',
@@ -63,15 +65,15 @@ const Step2Identite = ({ data, updateData, onNext, onBack }) => {
             }}
         >
             <div style={{
-                color: data.clientType === type ? 'var(--primary)' : 'var(--text-secondary)',
-                backgroundColor: data.clientType === type ? 'rgba(59, 130, 246, 0.1)' : 'var(--bg-secondary)',
+                color: data.vendorType === type ? 'var(--primary)' : 'var(--text-secondary)',
+                backgroundColor: data.vendorType === type ? 'rgba(59, 130, 246, 0.1)' : 'var(--bg-secondary)',
                 padding: '0.75rem',
                 borderRadius: '50%'
             }}>
                 {icon}
             </div>
             <div>
-                <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: '600', color: data.clientType === type ? 'var(--primary)' : 'var(--text-main)' }}>{title}</h4>
+                <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: '600', color: data.vendorType === type ? 'var(--primary)' : 'var(--text-main)' }}>{title}</h4>
                 <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{description}</p>
             </div>
         </div>
@@ -86,7 +88,7 @@ const Step2Identite = ({ data, updateData, onNext, onBack }) => {
                     color: 'var(--primary)',
                     marginBottom: '0.5rem'
                 }}>
-                    Type de Client
+                    Type de Vendeur
                 </h2>
                 <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
                     Sélectionnez votre cible principale
@@ -95,16 +97,15 @@ const Step2Identite = ({ data, updateData, onNext, onBack }) => {
 
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
 
-                {/* Client Type Selection */}
+                {/* Vendor Type Selection */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1rem' }}>
-                    {renderClientTypeCard('B2B', <Building2 size={24} />, 'B2B - Entreprise', 'Vente aux entreprises locales')}
-                    {renderClientTypeCard('B2C', <User size={24} />, 'B2C - Particulier', 'Vente aux particuliers')}
-                    {renderClientTypeCard('B2F', <Globe size={24} />, 'B2F - International', 'Clients à l\'étranger')}
-                    {renderClientTypeCard('B2G', <Landmark size={24} />, 'B2G - Public', 'État et collectivités')}
+                    {renderVendorTypeCard('B2B', <Building2 size={24} />, 'B2B - Entreprise', 'Vente aux entreprises locales')}
+                    {renderVendorTypeCard('B2C', <User size={24} />, 'B2C - Particulier', 'Vente aux particuliers')}
+                    {renderVendorTypeCard('B2F', <Globe size={24} />, 'B2F - International', 'Clients à l\'étranger')}
                 </div>
 
                 {/* Conditional Fields */}
-                {data.clientType && (
+                {data.vendorType && (
                     <div style={{
                         animation: 'fadeIn 0.3s ease-in-out',
                         backgroundColor: 'var(--bg-secondary)',
@@ -112,66 +113,107 @@ const Step2Identite = ({ data, updateData, onNext, onBack }) => {
                         borderRadius: 'var(--radius-md)'
                     }}>
                         <h3 style={{ fontSize: '1.1rem', marginBottom: '1.5rem', color: 'var(--text-main)', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem' }}>
-                            Informations requises pour {data.clientType}
+                            Informations requises pour {data.vendorType}
                         </h3>
 
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
 
                             {/* B2B Specific */}
-                            {data.clientType === 'B2B' && (
+                            {data.vendorType === 'B2B' && (
                                 <div style={{ gridColumn: '1 / -1' }}>
-                                    <label className="form-label">NCC du client <span style={{ color: 'red' }}>*</span></label>
+                                    <label className="form-label">NCC du vendeur <span style={{ color: 'red' }}>*</span></label>
                                     <input
                                         type="text"
                                         className="input-field"
                                         placeholder="Numéro NCC"
-                                        value={data.clientNcc || ''}
-                                        onChange={(e) => updateData({ clientNcc: e.target.value })}
+                                        value={data.vendorNcc || ''}
+                                        onChange={(e) => updateData({ vendorNcc: e.target.value })}
                                     />
                                 </div>
                             )}
 
                             {/* Common Field: Name */}
                             <div style={{ gridColumn: '1 / -1' }}>
-                                <label className="form-label">Nom du client / Société <span style={{ color: 'red' }}>*</span></label>
+                                <label className="form-label">Nom du vendeur / Société <span style={{ color: 'red' }}>*</span></label>
                                 <input
                                     type="text"
                                     className="input-field"
-                                    placeholder={data.clientType === 'B2C' ? "Nom du client" : "Raison sociale"}
-                                    value={data.clientName || ''}
-                                    onChange={(e) => updateData({ clientName: e.target.value })}
+                                    placeholder={data.vendorType === 'B2C' ? "Nom du vendeur" : "Raison sociale"}
+                                    value={data.vendorName || ''}
+                                    onChange={(e) => updateData({ vendorName: e.target.value })}
                                 />
                             </div>
 
                             {/* Phone & Email - Required for B2B, Optional for others unless B2F specifics */}
                             <div>
                                 <label className="form-label">
-                                    Téléphone {data.clientType === 'B2B' && <span style={{ color: 'red' }}>*</span>}
+                                    Téléphone {data.vendorType === 'B2B' && <span style={{ color: 'red' }}>*</span>}
                                 </label>
                                 <input
                                     type="tel"
                                     className="input-field"
                                     placeholder="+225..."
-                                    value={data.clientPhone || ''}
-                                    onChange={(e) => updateData({ clientPhone: e.target.value })}
+                                    value={data.vendorPhone || ''}
+                                    onChange={(e) => updateData({ vendorPhone: e.target.value })}
                                 />
                             </div>
 
                             <div>
                                 <label className="form-label">
-                                    Email {data.clientType === 'B2B' && <span style={{ color: 'red' }}>*</span>}
+                                    Email {data.vendorType === 'B2B' && <span style={{ color: 'red' }}>*</span>}
                                 </label>
                                 <input
                                     type="email"
                                     className="input-field"
-                                    placeholder="contact@client.com"
-                                    value={data.clientEmail || ''}
-                                    onChange={(e) => updateData({ clientEmail: e.target.value })}
+                                    placeholder="contact@vendeur.com"
+                                    value={data.vendorEmail || ''}
+                                    onChange={(e) => updateData({ vendorEmail: e.target.value })}
                                 />
                             </div>
 
+                            {/* Contact Person Fields - Shown if NOT B2C */}
+                            {data.vendorType !== 'B2C' && (
+                                <>
+                                    <div style={{ gridColumn: '1 / -1', marginTop: '1rem' }}>
+                                        <h4 style={{ fontSize: '0.9rem', color: 'var(--primary)', marginBottom: '1rem', borderBottom: '1px dashed var(--border-color)', paddingBottom: '0.25rem' }}>
+                                            Personne à contacter
+                                        </h4>
+                                    </div>
+                                    <div style={{ gridColumn: '1 / -1' }}>
+                                        <label className="form-label">Nom et Prénoms <span style={{ color: 'red' }}>*</span></label>
+                                        <input
+                                            type="text"
+                                            className="input-field"
+                                            placeholder="Nom complet du contact"
+                                            value={data.contactName || ''}
+                                            onChange={(e) => updateData({ contactName: e.target.value })}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="form-label">Fonction <span style={{ color: 'red' }}>*</span></label>
+                                        <input
+                                            type="text"
+                                            className="input-field"
+                                            placeholder="Ex: Responsable Achats"
+                                            value={data.contactFunction || ''}
+                                            onChange={(e) => updateData({ contactFunction: e.target.value })}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="form-label">Téléphone <span style={{ color: 'red' }}>*</span></label>
+                                        <input
+                                            type="tel"
+                                            className="input-field"
+                                            placeholder="+225..."
+                                            value={data.contactPhone || ''}
+                                            onChange={(e) => updateData({ contactPhone: e.target.value })}
+                                        />
+                                    </div>
+                                </>
+                            )}
+
                             {/* B2F Specifics */}
-                            {data.clientType === 'B2F' && (
+                            {data.vendorType === 'B2F' && (
                                 <>
                                     <div>
                                         <label className="form-label">Devise <span style={{ color: 'red' }}>*</span></label>

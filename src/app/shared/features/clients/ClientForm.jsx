@@ -1,9 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Card from '../../../../components/ui/Card';
-import { UserPlus, Save, Building, User, Globe, Landmark } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import Spinner from '../../../../components/ui/Spinner';
+import { UserPlus, Save, Building, User, Globe, Landmark, Store, Search, X } from 'lucide-react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useDashboardPath } from '../../../../hooks/useDashboardPath';
 import showAlert from '../../../../utils/sweetAlert';
+import clientService from '../../../../services/clientService';
+import vendorAdminService from '../../../../services/vendorAdminService';
 
 // Constants mirroring those in invoice.types.ts
 const BillingType = {
@@ -21,63 +24,242 @@ const BILLING_TYPE_LABELS = {
 };
 
 const CURRENCY_OPTIONS = [
+    { value: 'XOF', label: 'XOF - Franc CFA', description: 'Afrique de l\'Ouest' },
     { value: 'XAF', label: 'XAF - Franc CFA', description: 'Afrique Centrale' },
     { value: 'EUR', label: 'EUR - Euro', description: 'Europe' },
     { value: 'USD', label: 'USD - Dollar américain', description: 'États-Unis' },
     { value: 'GBP', label: 'GBP - Livre sterling', description: 'Royaume-Uni' },
-    { value: 'XOF', label: 'XOF - Franc CFA', description: 'Afrique de l\'Ouest' },
     { value: 'GNF', label: 'GNF - Franc guinéen', description: 'Guinée' },
     { value: 'NGN', label: 'NGN - Naira', description: 'Nigeria' }
 ];
 
-const MOCK_CLIENTS = [
-    { id: 1, name: 'Jean Doe', phone: '0708091011', email: 'jean@gmail.com', address: 'Cocody, Riviéra', type: 'B2C', ncc: '', taxRegime: 'Particulier' },
-    { id: 2, name: 'Entreprise ABC', phone: '0102030405', email: 'contact@abc.ci', address: 'Plateau, Immeuble X', type: 'B2B', ncc: 'A1234567Z', taxRegime: 'Le régime réel normal d’imposition' },
-    { id: 3, name: 'Marc Konan', phone: '0505050505', email: '', address: 'Yopougon, Maroc', type: 'B2C', ncc: '', taxRegime: 'Particulier' },
+const TAX_REGIME_OPTIONS = [
+    { value: 'entreprenant', label: "Le régime de l'entreprenant" },
+    { value: 'microentreprise', label: 'Le régime des microentreprises' },
+    { value: 'particulier', label: 'Particulier' },
+    { value: 'reel_simplifie', label: "Le régime réel simplifié d'imposition" },
+    { value: 'reel_normal', label: "Le régime réel normal d'imposition" }
 ];
 
-const ClientForm = ({ clientId, isViewOnly = false }) => {
+const ClientForm = ({ clientId, isViewOnly = false, onSuccess, onCancel }) => {
     const navigate = useNavigate();
+    const location = useLocation();
     const { basePath } = useDashboardPath();
     const isEditMode = !!clientId;
+
+    // Check if we're on admin route
+    const isAdminRoute = location.pathname.startsWith('/admin');
 
     // State mirroring InvoiceForm structure for client info
     const [formData, setFormData] = useState({
         billingType: BillingType.B2B,
+        vendorId: '', // For admin only
         clientInfo: {
             clientName: '',
             phone: '',
             email: '',
             ncc: '',
-            currency: 'XAF',
+            currency: 'XOF',
             exchangeRate: 1,
             additionalNotes: '',
             address: '',
             taxRegime: ''
         }
     });
+    const [loading, setLoading] = useState(false);
+    const [loadError, setLoadError] = useState(null);
+    const [submitting, setSubmitting] = useState(false);
+
+    // Vendors state (for admin only)
+    const [vendors, setVendors] = useState([]);
+    const [loadingVendors, setLoadingVendors] = useState(false);
+
+    // Client search/selection state (like InvoiceForm)
+    const [clientSearch, setClientSearch] = useState('');
+    const [clients, setClients] = useState([]);
+    const [showClientDropdown, setShowClientDropdown] = useState(false);
+    const [isLoadingClients, setIsLoadingClients] = useState(false);
+    const [selectedClient, setSelectedClient] = useState(null);
+    const [isNewClient, setIsNewClient] = useState(!isEditMode);
+    const [editingClientId, setEditingClientId] = useState(clientId || null);
+
+    const clientDropdownRef = useRef(null);
+    const searchTimeoutRef = useRef(null);
+
+    // Click outside to close dropdown
+    useEffect(() => {
+        const handleClickOutside = (event) => {
+            if (clientDropdownRef.current && !clientDropdownRef.current.contains(event.target)) {
+                setShowClientDropdown(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
+
+    // Load initial clients
+    useEffect(() => {
+        const loadInitialClients = async () => {
+            try {
+                const response = await clientService.getAll({ per_page: 10 });
+                setClients(response.data || []);
+            } catch (err) {
+                // Silently fail
+            }
+        };
+        if (!isViewOnly) {
+            loadInitialClients();
+        }
+    }, [isViewOnly]);
+
+    // Debounced client search
+    const searchClients = useCallback((query) => {
+        if (searchTimeoutRef.current) {
+            clearTimeout(searchTimeoutRef.current);
+        }
+        if (!query || query.length < 2) {
+            return;
+        }
+        searchTimeoutRef.current = setTimeout(async () => {
+            setIsLoadingClients(true);
+            try {
+                const results = await clientService.search(query);
+                setClients(results);
+            } catch (err) {
+                // Silently fail
+            } finally {
+                setIsLoadingClients(false);
+            }
+        }, 300);
+    }, []);
 
     useEffect(() => {
-        if (clientId) {
-            const client = MOCK_CLIENTS.find(c => c.id === parseInt(clientId));
-            if (client) {
+        searchClients(clientSearch);
+    }, [clientSearch, searchClients]);
+
+    // Load vendors for admin route
+    useEffect(() => {
+        const loadVendors = async () => {
+            if (!isAdminRoute) return;
+
+            setLoadingVendors(true);
+            try {
+                const response = await vendorAdminService.getAll({ status: 'active', per_page: 100 });
+                setVendors(response.data || []);
+            } catch (err) {
+                // Silently fail - vendors dropdown will be empty
+            } finally {
+                setLoadingVendors(false);
+            }
+        };
+
+        loadVendors();
+    }, [isAdminRoute]);
+
+    useEffect(() => {
+        const fetchClient = async () => {
+            if (!clientId) return;
+
+            try {
+                setLoading(true);
+                setLoadError(null);
+                const client = await clientService.getById(clientId);
+
+                // Map backend type to billing type
+                let billingType = BillingType.B2C;
+                if (client.type === 'entreprise' || client.type === 'B2B') {
+                    billingType = BillingType.B2B;
+                } else if (client.type === 'B2F' || client.country !== 'CI') {
+                    billingType = BillingType.B2F;
+                } else if (client.type === 'B2G') {
+                    billingType = BillingType.B2G;
+                }
+
                 setFormData({
-                    billingType: client.type,
+                    billingType,
+                    vendorId: client.vendor_id || '',
                     clientInfo: {
-                        clientName: client.name,
-                        phone: client.phone,
-                        email: client.email,
-                        ncc: client.ncc,
-                        currency: 'XAF',
+                        clientName: client.name || client.company_name || `${client.first_name || ''} ${client.last_name || ''}`.trim(),
+                        phone: client.phone || '',
+                        email: client.email || '',
+                        ncc: client.ncc || '',
+                        currency: client.currency || 'XOF',
                         exchangeRate: 1,
-                        additionalNotes: '',
-                        address: client.address,
-                        taxRegime: client.taxRegime
+                        additionalNotes: client.notes || '',
+                        address: client.address || '',
+                        taxRegime: client.tax_regime || ''
                     }
                 });
+                setSelectedClient(client);
+                setIsNewClient(false);
+                setEditingClientId(clientId);
+            } catch (err) {
+                setLoadError(err.message || 'Impossible de charger les données du client');
+            } finally {
+                setLoading(false);
             }
-        }
+        };
+
+        fetchClient();
     }, [clientId]);
+
+    // Handle selecting an existing client from the dropdown
+    const handleClientSelect = (client) => {
+        setSelectedClient(client);
+        setIsNewClient(false);
+        setEditingClientId(client.id);
+        setShowClientDropdown(false);
+        setClientSearch('');
+
+        // Map backend type to billing type
+        let billingType = BillingType.B2C;
+        if (client.type === 'entreprise' || client.type === 'B2B') {
+            billingType = BillingType.B2B;
+        } else if (client.type === 'B2F' || client.country !== 'CI') {
+            billingType = BillingType.B2F;
+        } else if (client.type === 'B2G') {
+            billingType = BillingType.B2G;
+        }
+
+        setFormData({
+            billingType,
+            vendorId: client.vendor_id || '',
+            clientInfo: {
+                clientName: client.name || client.company_name || `${client.first_name || ''} ${client.last_name || ''}`.trim(),
+                phone: client.phone || '',
+                email: client.email || '',
+                ncc: client.ncc || '',
+                currency: client.currency || 'XOF',
+                exchangeRate: 1,
+                additionalNotes: client.notes || '',
+                address: client.address || '',
+                taxRegime: client.tax_regime || ''
+            }
+        });
+    };
+
+    // Handle "Nouveau client" button
+    const handleNewClient = () => {
+        setSelectedClient(null);
+        setIsNewClient(true);
+        setEditingClientId(null);
+        setClientSearch('');
+        setFormData({
+            billingType: BillingType.B2B,
+            vendorId: formData.vendorId,
+            clientInfo: {
+                clientName: '',
+                phone: '',
+                email: '',
+                ncc: '',
+                currency: 'XOF',
+                exchangeRate: 1,
+                additionalNotes: '',
+                address: '',
+                taxRegime: ''
+            }
+        });
+    };
 
     const handleBillingTypeChange = (type) => {
         if (isViewOnly) return;
@@ -87,7 +269,7 @@ const ClientForm = ({ clientId, isViewOnly = false }) => {
             clientInfo: {
                 ...prev.clientInfo,
                 ncc: type === BillingType.B2B ? prev.clientInfo.ncc : '',
-                currency: type === BillingType.B2F ? prev.clientInfo.currency : 'XAF',
+                currency: type === BillingType.B2F ? prev.clientInfo.currency : 'XOF',
                 exchangeRate: type === BillingType.B2F ? prev.clientInfo.exchangeRate : 1
             }
         }));
@@ -116,30 +298,149 @@ const ClientForm = ({ clientId, isViewOnly = false }) => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (isViewOnly) return;
+        if (isViewOnly || submitting) return;
 
-        // Logic to save
-        const clientData = {
-            ...formData,
-            id: 'CL-' + Math.random().toString(36).substr(2, 9).toUpperCase(),
-            created_at: new Date().toISOString()
-        };
-        console.log('Submitting client:', clientData);
+        const isUpdating = !!editingClientId;
 
-        await showAlert.success(
-            isEditMode ? 'Client Modifié' : 'Client Ajouté',
-            isEditMode ? 'Les informations du client ont été mises à jour.' : 'Le nouveau client a été enregistré avec succès.'
-        );
+        // Validate vendor selection for admin (only when creating new)
+        if (isAdminRoute && !isUpdating && !formData.vendorId) {
+            await showAlert.error('Erreur', 'Veuillez sélectionner un vendeur');
+            return;
+        }
 
-        navigate(`${basePath}/clients`);
+        setSubmitting(true);
+        try {
+            // Map billing type to backend type
+            const isEntreprise = formData.billingType === BillingType.B2B || formData.billingType === BillingType.B2G;
+
+            // Prepare data for API
+            const apiData = {
+                type: isEntreprise ? 'entreprise' : 'particulier',
+                phone: formData.clientInfo.phone,
+                email: formData.clientInfo.email || undefined,
+                address: formData.clientInfo.address || undefined,
+                ncc: formData.clientInfo.ncc || undefined,
+                tax_regime: formData.clientInfo.taxRegime || undefined,
+                currency: formData.clientInfo.currency || 'XOF',
+                notes: formData.clientInfo.additionalNotes || undefined,
+            };
+
+            // Add vendor_id for admin route
+            if (isAdminRoute && formData.vendorId) {
+                apiData.vendor_id = formData.vendorId;
+            }
+
+            // Set name fields based on type
+            if (isEntreprise) {
+                apiData.company_name = formData.clientInfo.clientName;
+            } else {
+                // For particulier, try to split name into first_name and last_name
+                const nameParts = formData.clientInfo.clientName.trim().split(' ');
+                apiData.first_name = nameParts[0] || '';
+                apiData.last_name = nameParts.slice(1).join(' ') || '';
+            }
+
+            let result;
+            if (isUpdating) {
+                result = await clientService.update(editingClientId, apiData);
+            } else {
+                result = await clientService.create(apiData);
+            }
+
+            await showAlert.success(
+                isUpdating ? 'Client Modifié' : 'Client Ajouté',
+                isUpdating ? 'Les informations du client ont été mises à jour.' : 'Le nouveau client a été enregistré avec succès.'
+            );
+
+            if (onSuccess) {
+                onSuccess(result);
+            } else {
+                navigate(`${basePath}/clients`);
+            }
+        } catch (err) {
+            // Handle validation errors with specific field messages
+            let errorMessage = err.message || 'Impossible de sauvegarder le client';
+
+            // Check if there are specific field errors from the API
+            if (err.errors) {
+                const errorMessages = [];
+                if (err.errors.phone) {
+                    errorMessages.push(err.errors.phone[0] || 'Téléphone invalide');
+                }
+                if (err.errors.email) {
+                    errorMessages.push(err.errors.email[0] || 'Email invalide');
+                }
+                if (errorMessages.length > 0) {
+                    errorMessage = errorMessages.join('\n');
+                }
+            }
+
+            await showAlert.error('Erreur de validation', errorMessage);
+        } finally {
+            setSubmitting(false);
+        }
     };
+
+    if (loading) {
+        return (
+            <Card style={{ padding: '2rem', textAlign: 'center' }}>
+                <Spinner size="lg" color="primary" />
+                <p style={{ color: 'var(--text-muted)', marginTop: '1rem' }}>Chargement des données du client...</p>
+            </Card>
+        );
+    }
+
+    if (loadError) {
+        return (
+            <Card style={{ padding: '2rem', textAlign: 'center' }}>
+                <p style={{ color: 'var(--danger)', marginBottom: '1rem' }}>{loadError}</p>
+                <button className="btn btn-light" onClick={onCancel}>Fermer</button>
+            </Card>
+        );
+    }
 
     return (
         <Card style={{ padding: '2rem' }}>
             <form onSubmit={handleSubmit}>
                 <h3 style={{ fontSize: '1.25rem', marginBottom: '2rem', fontWeight: '700', color: 'var(--text-main)' }}>
-                    {isViewOnly ? 'Détails du Client' : (isEditMode ? 'Modifier le Client' : 'Nouveau Client')}
+                    {isViewOnly ? 'Détails du Client' : (editingClientId ? 'Modifier le Client' : 'Nouveau Client')}
                 </h3>
+
+                {/* SECTION: VENDEUR (Admin only) */}
+                {isAdminRoute && !editingClientId && (
+                    <div style={{ marginBottom: '2rem' }}>
+                        <label style={{ fontSize: '0.875rem', fontWeight: '600', marginBottom: '0.5rem', display: 'block', color: 'var(--text-secondary)' }}>
+                            <Store size={16} style={{ marginRight: '0.5rem', verticalAlign: 'middle' }} />
+                            Vendeur <span style={{ color: 'red' }}>*</span>
+                        </label>
+                        <select
+                            value={formData.vendorId}
+                            onChange={(e) => setFormData(prev => ({ ...prev, vendorId: e.target.value }))}
+                            disabled={isViewOnly || loadingVendors}
+                            style={{
+                                width: '100%',
+                                padding: '0.75rem',
+                                border: '1px solid var(--border-color)',
+                                borderRadius: 'var(--radius-md)',
+                                backgroundColor: isViewOnly ? 'var(--bg-main)' : 'white',
+                                fontSize: '0.95rem'
+                            }}
+                            required
+                        >
+                            <option value="">
+                                {loadingVendors ? 'Chargement des vendeurs...' : 'Sélectionner un vendeur'}
+                            </option>
+                            {vendors.map(vendor => (
+                                <option key={vendor.id} value={vendor.id}>
+                                    {vendor.company_name} ({vendor.user?.email || vendor.account_number})
+                                </option>
+                            ))}
+                        </select>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '0.5rem' }}>
+                            Le client sera associé au vendeur sélectionné
+                        </div>
+                    </div>
+                )}
 
                 {/* SECTION: TYPE DE FACTURATION */}
                 <div style={{ marginBottom: '2rem' }}>
@@ -178,9 +479,74 @@ const ClientForm = ({ clientId, isViewOnly = false }) => {
                         </div>
                         <div>
                             <h4 style={{ fontSize: '1rem', fontWeight: '700', color: 'var(--text-main)', margin: 0 }}>Informations client</h4>
-                            <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: 0 }}>Détails du client pour la facturation</p>
+                            <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: 0 }}>Sélectionnez un client existant ou créez-en un nouveau</p>
                         </div>
                     </div>
+
+                    {!isViewOnly && (
+                        <div style={{ marginBottom: '1.5rem' }}>
+
+                            {/* Selected Client Badge */}
+                            {selectedClient && !isNewClient && (
+                                <div style={{
+                                    marginTop: '0.75rem',
+                                    padding: '0.75rem 1rem',
+                                    background: '#eff6ff',
+                                    border: '1px solid #3b82f6',
+                                    borderRadius: '8px',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between'
+                                }}>
+                                    <div>
+                                        <span style={{ fontWeight: 600, color: '#1e40af' }}>
+                                            Client sélectionné :
+                                        </span>
+                                        <span style={{ marginLeft: '0.5rem', color: '#1e293b' }}>
+                                            {selectedClient.name || selectedClient.company_name}
+                                        </span>
+                                        {selectedClient.ncc && (
+                                            <span style={{ marginLeft: '1rem', fontSize: '0.85rem', color: '#059669' }}>
+                                                NCC: {selectedClient.ncc}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setSelectedClient(null);
+                                            setEditingClientId(null);
+                                            setIsNewClient(true);
+                                            setFormData(prev => ({
+                                                ...prev,
+                                                clientInfo: {
+                                                    clientName: '',
+                                                    phone: '',
+                                                    email: '',
+                                                    ncc: '',
+                                                    currency: 'XOF',
+                                                    exchangeRate: 1,
+                                                    additionalNotes: '',
+                                                    address: '',
+                                                    taxRegime: ''
+                                                }
+                                            }));
+                                        }}
+                                        style={{
+                                            background: 'none',
+                                            border: 'none',
+                                            color: '#6b7280',
+                                            cursor: 'pointer',
+                                            padding: '0.25rem'
+                                        }}
+                                    >
+                                        <X size={14} />
+                                    </button>
+                                </div>
+                            )}
+
+                        </div>
+                    )}
 
                     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '1.5rem' }}>
                         {/* NCC (uniquement pour B2B) */}
@@ -224,11 +590,11 @@ const ClientForm = ({ clientId, isViewOnly = false }) => {
                                         required
                                     >
                                         <option value="">Sélectionner</option>
-                                        <option value="Le régime de l’entreprenant">Le régime de l’entreprenant</option>
-                                        <option value="Le régime des microentreprises">Le régime des microentreprises</option>
-                                        <option value="Particulier">Particulier</option>
-                                        <option value="Le régime réel simplifié d’imposition">Le régime réel simplifié d’imposition</option>
-                                        <option value="Le régime réel normal d’imposition">Le régime réel normal d’imposition</option>
+                                        {TAX_REGIME_OPTIONS.map(option => (
+                                            <option key={option.value} value={option.value}>
+                                                {option.label}
+                                            </option>
+                                        ))}
                                     </select>
                                 </div>
                             </>
@@ -329,7 +695,7 @@ const ClientForm = ({ clientId, isViewOnly = false }) => {
                                         Devise <span style={{ color: 'red' }}>*</span>
                                     </label>
                                     <select
-                                        value={formData.clientInfo.currency || 'XAF'}
+                                        value={formData.clientInfo.currency || 'XOF'}
                                         onChange={(e) => handleClientInfoChange('currency', e.target.value)}
                                         disabled={isViewOnly}
                                         style={{
@@ -398,12 +764,26 @@ const ClientForm = ({ clientId, isViewOnly = false }) => {
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem', marginTop: '2rem' }}>
-                    <button type="button" className="btn btn-light" onClick={() => navigate(`${basePath}/clients`)} style={{ border: '1px solid var(--border-color)' }}>
+                    <button
+                        type="button"
+                        className="btn btn-light"
+                        onClick={() => onCancel ? onCancel() : navigate(`${basePath}/clients`)}
+                        style={{ border: '1px solid var(--border-color)' }}
+                        disabled={submitting}
+                    >
                         {isViewOnly ? 'Fermer' : 'Annuler'}
                     </button>
                     {!isViewOnly && (
-                        <button type="submit" className="btn btn-primary">
-                            <Save size={18} /> {isEditMode ? 'Enregistrer les modifications' : 'Enregistrer le client'}
+                        <button type="submit" className="btn btn-primary" disabled={submitting} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            {submitting ? (
+                                <>
+                                    <Spinner size="sm" color="white" /> Enregistrement...
+                                </>
+                            ) : (
+                                <>
+                                    <Save size={18} /> {editingClientId ? 'Enregistrer les modifications' : 'Enregistrer le client'}
+                                </>
+                            )}
                         </button>
                     )}
                 </div>

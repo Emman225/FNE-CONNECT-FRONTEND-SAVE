@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import Navbar from '../../../app/public/components/Navbar';
 import RegistrationStepper from '../../../auth/components/RegistrationStepper';
 import Step1Compte from './registration/Step1Compte';
@@ -9,22 +10,32 @@ import Step4Documents from './registration/Step4Documents';
 import Step5Paiement from './registration/Step5Paiement';
 import Step6Contrat from './registration/Step6Contrat';
 import Step7Validation from './registration/Step7Validation';
+import authService from '../../../services/authService';
+import profileService from '../../../services/profileService';
 
 const RegisterPage = () => {
+    const navigate = useNavigate();
     const [currentStep, setCurrentStep] = useState(1);
+    const [isSubmitting, setIsSubmitting] = useState(false);
     const [formData, setFormData] = useState({
-        // Step 1
+        // Step 1 - User Account Info
+        email: '',
         phone: '',
         password: '',
         confirmPassword: '',
-        otpCode: '', // New field for OTP
-        // Step 2 (Updated to Client Type/Activity)
-        clientType: '', // B2B, B2C, B2F, B2G
-        // B2B/B2G fields
-        clientNcc: '',
-        clientName: '',
-        clientPhone: '',
-        clientEmail: '',
+        otpCode: '',
+        // Step 2 - Company & Vendor Type
+        companyName: '',
+        vendorType: '', // B2B, B2C, B2F, B2G
+        // Informations vendeur
+        vendorNcc: '',
+        vendorName: '',
+        vendorPhone: '',
+        vendorEmail: '',
+        // Personne de contact
+        contactName: '',
+        contactFunction: '',
+        contactPhone: '',
         // B2F specific
         currency: '',
         exchangeRate: '',
@@ -60,13 +71,101 @@ const RegisterPage = () => {
         setCurrentStep(prev => Math.max(prev - 1, 1));
     };
 
-    const handleSubmit = () => {
-        // Handle final submission
-        console.log('Final form data:', formData);
-        // Simulate API call
-        setTimeout(() => {
-            nextStep(); // Go to validation step
-        }, 1000);
+    const handleSubmit = async () => {
+        if (isSubmitting) return;
+
+        setIsSubmitting(true);
+
+        try {
+            // Map form data to backend expected format
+            const registrationData = {
+                // User fields
+                email: formData.email,
+                phone: formData.phone,
+                password: formData.password,
+                password_confirmation: formData.confirmPassword,
+
+                // Required vendor fields
+                company_name: formData.companyName || formData.vendorName,
+                vendor_type: formData.vendorType,
+                activity_type: formData.activityNature,
+                activity_description: formData.activityDescription,
+
+                // Informations vendeur (conditionnelles selon vendor_type)
+                vendor_ncc: formData.vendorNcc || null,
+                vendor_name: formData.vendorName,
+                vendor_phone: formData.vendorPhone || null,
+                vendor_email: formData.vendorEmail || null,
+
+                // Personne de contact
+                contact_name: formData.contactName || null,
+                contact_function: formData.contactFunction || null,
+                contact_phone: formData.contactPhone || null,
+
+                // B2F spécifique
+                currency: formData.currency || null,
+                exchange_rate: formData.exchangeRate || null,
+
+                // Contract acceptance
+                contract_accepted: formData.agreements.cgu &&
+                                   formData.agreements.confidentialite &&
+                                   formData.agreements.contratFiscal
+            };
+
+            const response = await authService.register(registrationData);
+
+            if (response.success) {
+                // Upload KYC documents after successful registration
+                const hasDocuments = formData.cniRecto || formData.cniVerso || formData.cniSelfie || formData.justificatifDomicile;
+
+                if (hasDocuments) {
+                    try {
+                        await profileService.uploadKycDocuments({
+                            cniRecto: formData.cniRecto,
+                            cniVerso: formData.cniVerso,
+                            cniSelfie: formData.cniSelfie,
+                            justificatifDomicile: formData.justificatifDomicile,
+                        });
+                    } catch (docError) {
+                        // Don't block registration, just log the error
+                        toast.error('Les documents n\'ont pas pu être uploadés. Vous pourrez les ajouter plus tard.');
+                    }
+                }
+
+                toast.success('Inscription réussie !');
+                nextStep(); // Go to validation step
+            } else {
+                // Handle validation errors
+                if (response.errors) {
+                    const firstError = Object.values(response.errors)[0];
+                    toast.error(Array.isArray(firstError) ? firstError[0] : firstError);
+                } else {
+                    toast.error(response.message || 'Erreur lors de l\'inscription');
+                }
+            }
+        } catch (error) {
+            // Handle field-level validation errors (422)
+            if (error.errors) {
+                const errorMessages = {
+                    phone: 'Ce numéro de téléphone est déjà utilisé.',
+                    email: 'Cette adresse email est déjà utilisée.',
+                };
+
+                const fieldKeys = Object.keys(error.errors);
+                const knownField = fieldKeys.find(key => errorMessages[key]);
+
+                if (knownField) {
+                    toast.error(errorMessages[knownField] + ' Veuillez revenir à l\'étape 1 pour modifier.');
+                } else {
+                    const firstError = Object.values(error.errors)[0];
+                    toast.error(Array.isArray(firstError) ? firstError[0] : firstError);
+                }
+            } else {
+                toast.error(error.message || 'Erreur lors de l\'inscription. Veuillez réessayer.');
+            }
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     const renderStep = () => {

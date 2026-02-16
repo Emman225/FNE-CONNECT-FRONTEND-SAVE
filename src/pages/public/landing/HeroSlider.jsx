@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ArrowLeft, ArrowRight, Sparkles, ShieldCheck, ArrowUpRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import bgnImage from '../../../assets/bgn.png';
 
 const HeroSlider = () => {
     const [currentSlide, setCurrentSlide] = useState(0);
@@ -10,7 +11,7 @@ const HeroSlider = () => {
     const SLIDES = [
         {
             id: 1,
-            image: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&q=80&w=2070',
+            image: bgnImage,
             gradient: 'linear-gradient(to right, rgba(1, 33, 67, 0.95), rgba(1, 33, 67, 0.4))',
             title: "L'Excellence <br /><span style='color: var(--primary-light)'>Fiscale Numérique</span>",
             subtitle: "Facturation Normalisée - Agréé DGI",
@@ -21,7 +22,7 @@ const HeroSlider = () => {
         },
         {
             id: 2,
-            image: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1920&q=80',
+            image: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&q=80&w=2070',
             gradient: 'linear-gradient(to right, rgba(6, 78, 59, 0.95), rgba(6, 78, 59, 0.4))',
             title: "Pilotage & <br /><span style='color: #10b981'>Intelligence</span>",
             subtitle: "Tableaux de Bord Décisionnels",

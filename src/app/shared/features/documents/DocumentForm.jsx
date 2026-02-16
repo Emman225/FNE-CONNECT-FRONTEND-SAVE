@@ -218,11 +218,12 @@ const DocumentForm = ({ type = 'invoice', isPublic = false }) => {
                             <div className="flex flex-col gap-1">
                                 <label style={{ fontSize: '0.875rem', fontWeight: '500' }}>Régime d'Imposition</label>
                                 <select className="input-field" value={client.regime} onChange={(e) => setClient({ ...client, regime: e.target.value })} style={{ backgroundColor: 'white' }}>
-                                    <option value="TEE">TEE</option>
-                                    <option value="Réel Normal">Réel Normal</option>
-                                    <option value="Réel Simplifié">Réel Simplifié</option>
-                                    <option value="Microentreprise">Microentreprise</option>
-                                    <option value="Particulier">Particulier</option>
+                                    <option value="">Sélectionner un régime fiscal</option>
+                                    <option value="entreprenant">Le régime de l'entreprenant</option>
+                                    <option value="microentreprise">Le régime des microentreprises</option>
+                                    <option value="particulier">Particulier</option>
+                                    <option value="reel_simplifie">Le régime réel simplifié d'imposition</option>
+                                    <option value="reel_normal">Le régime réel normal d'imposition</option>
                                 </select>
                             </div>
                         </div>

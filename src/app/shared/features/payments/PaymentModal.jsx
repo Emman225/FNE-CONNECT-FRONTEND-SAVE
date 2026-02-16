@@ -1,23 +1,54 @@
 import React, { useState } from 'react';
-import { X, ShieldCheck, Loader2 } from 'lucide-react';
+import { X, ShieldCheck, AlertCircle } from 'lucide-react';
 import Button from '../../../../components/ui/Button';
+import Spinner from '../../../../components/ui/Spinner';
 import PaymentMethodSelector from './PaymentMethodSelector';
 import Input from '../../../../components/ui/Input';
+import invoiceService from '../../../../services/invoiceService';
 
 const PaymentModal = ({ isOpen, onClose, invoice, type = 'invoice' }) => {
-    const [step, setStep] = useState(1); // 1: Method, 2: Phone/Card, 3: Processing, 4: Success
+    const [step, setStep] = useState(1); // 1: Method, 2: Phone/Card, 3: Processing, 4: Success, 5: Error
     const [method, setMethod] = useState(null);
     const [phone, setPhone] = useState('');
+    const [isProcessing, setIsProcessing] = useState(false);
+    const [error, setError] = useState(null);
 
     if (!isOpen) return null;
 
     const isFneInvoice = type === 'invoice';
 
-    const handleProcess = () => {
+    // Récupérer le montant TTC et le numéro de facture (compatible avec les deux formats)
+    const invoiceAmount = invoice?.total_ttc || invoice?.amount || 0;
+    const invoiceNumber = invoice?.invoice_number || invoice?.number || '';
+    const invoiceId = invoice?.id;
+
+    // Mapper les méthodes de paiement du frontend vers le backend
+    const mapPaymentMethod = (frontendMethod) => {
+        const methodMap = {
+            'wave': 'wave',
+            'om': 'orange_money',
+            'mtn': 'mtn_momo',
+            'card': 'card',
+        };
+        return methodMap[frontendMethod] || frontendMethod;
+    };
+
+    const handleProcess = async () => {
+        setIsProcessing(true);
         setStep(3);
-        setTimeout(() => {
+        setError(null);
+
+        try {
+            // Appeler l'API pour traiter le paiement
+            await invoiceService.processPayment(invoiceId, mapPaymentMethod(method), phone);
+            setIsProcessing(false);
             setStep(4);
-        }, 2500); // Fake processing time
+        } catch (err) {
+            console.error('Erreur de paiement:', err);
+            setError(err.message || 'Une erreur est survenue lors du paiement');
+            setIsProcessing(false);
+            setStep(5); // Error step
+        }
     };
 
     return (
@@ -31,7 +62,23 @@ const PaymentModal = ({ isOpen, onClose, invoice, type = 'invoice' }) => {
                 {step === 1 && (
                     <>
                         <h3 style={{ fontSize: '1.25rem', fontWeight: '700', marginBottom: '0.5rem' }}>Choisir un moyen de paiement</h3>
-                        <p style={{ color: 'var(--color-text-muted)', marginBottom: '1.5rem' }}>Pour régler {isFneInvoice ? 'la facture' : (type === 'quote' ? 'le devis' : 'la proforma')} {invoice?.number}</p>
+                        <p style={{ color: 'var(--color-text-muted)', marginBottom: '1rem' }}>Pour régler {isFneInvoice ? 'la facture' : (type === 'quote' ? 'le devis' : 'la proforma')} {invoiceNumber}</p>
+
+                        {/* Montant à régler */}
+                        <div style={{
+                            backgroundColor: 'var(--bg-main, #F8FAFC)',
+                            border: '1px solid var(--border-color, #E2E8F0)',
+                            borderRadius: '12px',
+                            padding: '1rem',
+                            marginBottom: '1.5rem',
+                            textAlign: 'center'
+                        }}>
+                            <p style={{ color: 'var(--color-text-muted)', fontSize: '0.875rem', margin: '0 0 0.25rem 0' }}>Montant à régler</p>
+                            <p style={{ fontSize: '1.75rem', fontWeight: '700', color: 'var(--color-primary, #2563EB)', margin: 0 }}>
+                                {invoiceAmount.toLocaleString('fr-FR')} <span style={{ fontSize: '1rem', fontWeight: '500' }}>F CFA</span>
+                            </p>
+                        </div>
+
                         <div style={{ marginBottom: '2rem' }}>
                             <PaymentMethodSelector selected={method} onSelect={setMethod} />
                         </div>
@@ -41,7 +88,10 @@ const PaymentModal = ({ isOpen, onClose, invoice, type = 'invoice' }) => {
 
                 {step === 2 && (
                     <>
-                        <h3 style={{ fontSize: '1.25rem', fontWeight: '700', marginBottom: '1.5rem' }}>Entrez vos coordonnées</h3>
+                        <h3 style={{ fontSize: '1.25rem', fontWeight: '700', marginBottom: '0.5rem' }}>Entrez vos coordonnées</h3>
+                        <p style={{ color: 'var(--color-text-muted)', fontSize: '0.875rem', marginBottom: '1rem' }}>
+                            {isFneInvoice ? 'Facture' : (type === 'quote' ? 'Devis' : 'Proforma')} {invoiceNumber} • <strong style={{ color: 'var(--color-primary, #2563EB)' }}>{invoiceAmount.toLocaleString('fr-FR')} F CFA</strong>
+                        </p>
                         <Input
                             label={method === 'card' ? "Numéro de carte" : "Numéro de téléphone"}
                             placeholder={method === 'card' ? "0000 0000 0000 0000" : "01 02 03 04 05"}
@@ -50,18 +100,19 @@ const PaymentModal = ({ isOpen, onClose, invoice, type = 'invoice' }) => {
                             style={{ marginBottom: '2rem' }}
                         />
                         <div style={{ display: 'flex', gap: '1rem' }}>
-                            <Button variant="outline" onClick={() => setStep(1)} style={{ width: '100%' }}>Retour</Button>
-                            <Button onClick={handleProcess} style={{ width: '100%' }}>Payer {invoice?.amount?.toLocaleString()} F</Button>
+                            <Button variant="outline" onClick={() => setStep(1)} style={{ width: '100%' }} disabled={isProcessing}>Retour</Button>
+                            <Button onClick={handleProcess} style={{ width: '100%' }} disabled={isProcessing} loading={isProcessing} loadingText="Traitement...">
+                                {`Payer ${invoiceAmount.toLocaleString('fr-FR')} F`}
+                            </Button>
                         </div>
                     </>
                 )}
 
                 {step === 3 && (
                     <div style={{ textAlign: 'center', padding: '2rem 0' }}>
-                        <Loader2 size={48} className="spin" style={{ color: 'var(--color-primary)', marginBottom: '1rem', animation: 'spin 1s linear infinite' }} />
-                        <h3 style={{ fontWeight: '600' }}>Traitement en cours...</h3>
+                        <Spinner size="lg" color="primary" />
+                        <h3 style={{ fontWeight: '600', marginTop: '1rem' }}>Traitement en cours...</h3>
                         <p style={{ color: 'var(--color-text-muted)' }}>Veuillez valider sur votre mobile.</p>
-                        <style>{`@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
                     </div>
                 )}
 
@@ -86,6 +137,20 @@ const PaymentModal = ({ isOpen, onClose, invoice, type = 'invoice' }) => {
                         )}
 
                         <Button onClick={onClose} style={{ width: '100%' }}>Compris, fermer</Button>
+                    </div>
+                )}
+
+                {step === 5 && (
+                    <div style={{ textAlign: 'center', padding: '1rem 0' }}>
+                        <div style={{ width: '64px', height: '64px', backgroundColor: '#FEE2E2', color: '#DC2626', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1.5rem auto' }}>
+                            <AlertCircle size={32} />
+                        </div>
+                        <h3 style={{ fontSize: '1.5rem', fontWeight: '700', marginBottom: '0.5rem', color: '#DC2626' }}>Échec du paiement</h3>
+                        <p style={{ color: 'var(--color-text-muted)', marginBottom: '1.5rem' }}>{error || 'Une erreur est survenue lors du paiement.'}</p>
+                        <div style={{ display: 'flex', gap: '1rem' }}>
+                            <Button variant="outline" onClick={onClose} style={{ width: '100%' }}>Annuler</Button>
+                            <Button onClick={() => { setStep(2); setError(null); }} style={{ width: '100%' }}>Réessayer</Button>
+                        </div>
                     </div>
                 )}
 

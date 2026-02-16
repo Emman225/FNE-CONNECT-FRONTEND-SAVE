@@ -8,6 +8,8 @@
     overflow: hidden;
     display: flex;
     flex-direction: column;
+    width: 100%;
+    min-width: 0;
 }
 
 .datatable-header {
@@ -55,12 +57,35 @@
 
 .datatable-container {
     overflow-x: auto;
+    overflow-y: hidden;
     position: relative;
-    height: 100%;
+    width: 100%;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* Premium Scrollbar */
+.datatable-container::-webkit-scrollbar {
+    height: 6px;
+}
+
+.datatable-container::-webkit-scrollbar-track {
+    background: #f1f5f9;
+    border-radius: 10px;
+}
+
+.datatable-container::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 10px;
+    transition: all 0.2s;
+}
+
+.datatable-container::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
 }
 
 .datatable {
     width: 100%;
+    min-width: 100%;
     border-collapse: separate;
     border-spacing: 0;
 }
@@ -176,4 +201,21 @@
     height: 1rem;
     background: #f1f5f9;
     border-radius: 4px;
+}
+
+/* Compact mode - smaller padding */
+.datatable-compact .datatable th {
+    padding: 0.5rem 1rem;
+}
+
+.datatable-compact .datatable td {
+    padding: 0.5rem 1rem;
+}
+
+.datatable-compact .datatable-header {
+    padding: 0.75rem 1rem;
+}
+
+.datatable-compact .datatable-footer {
+    padding: 0.75rem 1rem;
 }

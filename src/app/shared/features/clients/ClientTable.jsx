@@ -1,32 +1,17 @@
 import { Eye, Phone, Mail, MapPin, Edit2, Trash2 } from 'lucide-react';
+import Spinner from '../../../../components/ui/Spinner';
 import DataTable from '../../../../components/ui/DataTable/DataTable';
 
-const ClientTable = ({ clients, onView, onEdit, onDelete }) => {
+const ClientTable = ({ clients, onView, onEdit, onDelete, deletingId }) => {
     const columns = [
         {
             key: 'name',
             label: 'Nom / Entreprise',
             sortable: true,
             render: (row) => (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                    <div style={{
-                        width: '40px',
-                        height: '40px',
-                        borderRadius: '10px',
-                        backgroundColor: 'var(--primary-lighter)',
-                        color: 'var(--primary)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontWeight: '700',
-                        fontSize: '1rem'
-                    }}>
-                        {row.name.charAt(0)}
-                    </div>
-                    <div>
-                        <div style={{ fontWeight: '600', color: 'var(--text-main)', fontSize: '0.95rem' }}>{row.name}</div>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{row.invoicesCount} factures</div>
-                    </div>
+                <div>
+                    <div style={{ fontWeight: '600', color: 'var(--text-main)', fontSize: '0.95rem' }}>{row.name || 'Sans nom'}</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{row.invoicesCount} factures</div>
                 </div>
             )
         },
@@ -75,32 +60,52 @@ const ClientTable = ({ clients, onView, onEdit, onDelete }) => {
         }
     ];
 
-    const actions = [
-        {
-            label: 'Voir',
-            icon: <Eye size={16} />,
-            onClick: (row) => onView && onView(row)
-        },
-        {
-            label: 'Modifier',
-            icon: <Edit2 size={16} />,
-            onClick: (row) => onEdit && onEdit(row)
-        },
-        {
-            label: 'Supprimer',
-            icon: <Trash2 size={16} />,
-            variant: 'danger',
-            onClick: (row) => onDelete && onDelete(row)
-        }
-    ];
+    const renderRowActions = (row) => {
+        const isDeleting = deletingId === row.id;
+
+        return (
+            <>
+                {onView && (
+                    <button
+                        onClick={() => onView(row)}
+                        className="btn-icon"
+                        title="Voir"
+                        disabled={isDeleting}
+                    >
+                        <Eye size={16} />
+                    </button>
+                )}
+                {onEdit && (
+                    <button
+                        onClick={() => onEdit(row)}
+                        className="btn-icon"
+                        title="Modifier"
+                        disabled={isDeleting}
+                    >
+                        <Edit2 size={16} />
+                    </button>
+                )}
+                {onDelete && (
+                    <button
+                        onClick={() => onDelete(row)}
+                        className="btn-icon"
+                        title="Supprimer"
+                        style={{ color: 'var(--danger)' }}
+                        disabled={isDeleting}
+                    >
+                        {isDeleting ? <Spinner size="xs" color="current" /> : <Trash2 size={16} />}
+                    </button>
+                )}
+            </>
+        );
+    };
 
     return (
         <DataTable
             columns={columns}
             data={clients}
-            actions={actions}
+            renderRowActions={renderRowActions}
             searchPlaceholder="Rechercher un client..."
-            selectable
         />
     );
 };

@@ -1,8 +1,10 @@
 // financialUtils.js - Utilitaires financiers
-export const formatCurrency = (amount, currency = 'XOF') => {
+export const formatCurrency = (amount, currency) => {
+    // Default to XOF (FCFA) if currency is undefined, null, or empty
+    const safeCurrency = currency || 'XOF';
     return new Intl.NumberFormat('fr-FR', {
         style: 'currency',
-        currency: currency,
+        currency: safeCurrency,
         minimumFractionDigits: 0
     }).format(amount);
 };

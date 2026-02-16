@@ -1,7 +1,9 @@
 import React from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { Clock, CheckCircle, AlertCircle, FileText, Users, DollarSign } from 'lucide-react';
 
-const ActivityTimeline = ({ activities = [] }) => {
+const ActivityTimeline = ({ activities = [], viewAllLink = '/dashboard/invoices', onItemClick }) => {
+    const navigate = useNavigate();
     const defaultActivities = [
         {
             id: 1,
@@ -51,15 +53,44 @@ const ActivityTimeline = ({ activities = [] }) => {
         return color === 'secondary' ? 'var(--secondary-lighter)' : 'var(--primary-lighter)';
     };
 
+    // Get route based on activity type
+    const getActivityRoute = (activity) => {
+        switch (activity.type) {
+            case 'invoice':
+                return `/dashboard/invoices`;
+            case 'payment':
+                return `/dashboard/payments`;
+            case 'payout':
+                return `/dashboard/payouts`;
+            case 'client':
+                return `/dashboard/clients`;
+            case 'commission':
+                return `/dashboard/commissions`;
+            default:
+                return null;
+        }
+    };
+
+    const handleItemClick = (activity) => {
+        if (onItemClick) {
+            onItemClick(activity);
+        } else {
+            const route = getActivityRoute(activity);
+            if (route) {
+                navigate(route);
+            }
+        }
+    };
+
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
                 <h2 style={{ fontSize: '1.25rem', fontWeight: '700', color: 'var(--text-main)' }}>
                     Activité Récente
                 </h2>
-                <a href="#" style={{ fontSize: '0.875rem', color: 'var(--primary)', fontWeight: '600', textDecoration: 'none' }}>
+                <Link to={viewAllLink} style={{ fontSize: '0.875rem', color: 'var(--primary)', fontWeight: '600', textDecoration: 'none' }}>
                     Voir tout →
-                </a>
+                </Link>
             </div>
 
             <div style={{ position: 'relative' }}>
@@ -85,6 +116,7 @@ const ActivityTimeline = ({ activities = [] }) => {
                             <div
                                 key={activity.id}
                                 className="hover-lift fade-in"
+                                onClick={() => handleItemClick(activity)}
                                 style={{
                                     display: 'flex',
                                     gap: '1rem',

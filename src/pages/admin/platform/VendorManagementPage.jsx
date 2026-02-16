@@ -1,13 +1,16 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Card from '../../../components/ui/Card';
 import Button from '../../../components/ui/Button';
+import PageLoader from '../../../components/ui/PageLoader';
 import StatusBadge from '../../../app/shared/features/documents/StatusBadge';
 import { useNavigate } from 'react-router-dom';
-import { Users, Search, Filter, Download, Eye, CheckCircle, XCircle, Clock, Edit2, Trash2 } from 'lucide-react';
+import { Eye, CheckCircle, XCircle, Clock, Trash2, AlertCircle, RefreshCw, Gift, Loader2, Power } from 'lucide-react';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { useNotifications } from '../../../context/NotificationContext';
-import AddVendorModal from './AddVendorModal';
+import vendorAdminService from '../../../services/vendorAdminService';
+import { formatCurrency } from '../../../utils/financialUtils';
+import VendorDetailsModal from './VendorDetailsModal';
 import DataTable from '../../../components/ui/DataTable/DataTable';
 import showAlert from '../../../utils/sweetAlert';
 
@@ -15,166 +18,270 @@ const VendorManagementPage = () => {
     const navigate = useNavigate();
     const { showSuccess, showWarning, showError } = useNotifications();
 
-    const [isAddVendorModalOpen, setIsAddVendorModalOpen] = useState(false);
-    const [selectedVendor, setSelectedVendor] = useState(null);
-
-    // Mock vendor data
-    const [vendors, setVendors] = useState([
-        {
-            id: 'V001',
-            accountNumber: 'FNE-25897101',
-            name: 'Mamadou Diallo',
-            email: 'mamadou.diallo@example.com',
-            phone: '+221 77 123 45 67',
-            company: 'Diallo Services SARL',
-            registeredAt: '2024-01-15T10:30:00',
-            kycStatus: 'approved',
-            accountStatus: 'active',
-            totalSales: 15750000,
-            commissionsPaid: 472500,
-            documentsCount: 45,
-            clientType: 'B2B',
-            ncc: 'NCC-00123'
-        },
-        {
-            id: 'V002',
-            accountNumber: 'FNE-25897102',
-            name: 'Fatou Sow',
-            email: 'fatou.sow@example.com',
-            phone: '+221 76 234 56 78',
-            company: 'Sow Trading',
-            registeredAt: '2024-02-20T14:15:00',
-            kycStatus: 'pending',
-            accountStatus: 'active',
-            totalSales: 8500000,
-            commissionsPaid: 255000,
-            documentsCount: 28,
-            clientType: 'B2B',
-            ncc: 'NCC-99887'
-        },
-        {
-            id: 'V003',
-            accountNumber: 'FNE-25897103',
-            name: 'Ibrahima Fall',
-            email: 'ibrahima.fall@example.com',
-            phone: '+221 78 345 67 89',
-            company: 'Fall Enterprises',
-            registeredAt: '2024-03-10T09:00:00',
-            kycStatus: 'rejected',
-            accountStatus: 'suspended',
-            totalSales: 3200000,
-            commissionsPaid: 96000,
-            documentsCount: 12,
-            clientType: 'B2B'
-        },
-        {
-            id: 'V004',
-            accountNumber: 'FNE-25897104',
-            name: 'Aissatou Ndiaye',
-            email: 'aissatou.ndiaye@example.com',
-            phone: '+221 77 456 78 90',
-            company: 'Ndiaye Commerce',
-            registeredAt: '2024-03-25T11:45:00',
-            kycStatus: 'approved',
-            accountStatus: 'active',
-            totalSales: 12300000,
-            commissionsPaid: 369000,
-            documentsCount: 38,
-            clientType: 'B2C'
-        }
-    ]);
-
+    // State
+    const [vendors, setVendors] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+    const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
+    const [selectedVendorId, setSelectedVendorId] = useState(null);
+    const [deleting, setDeleting] = useState(null);
+    const [actionLoading, setActionLoading] = useState(null);
     const [statusFilter, setStatusFilter] = useState('all');
-
-    const statusFilteredVendors = vendors.filter(vendor => {
-        return statusFilter === 'all' || vendor.accountStatus === statusFilter;
+    const [kycFilter, setKycFilter] = useState('all');
+    const [pagination, setPagination] = useState({
+        currentPage: 1,
+        lastPage: 1,
+        total: 0,
+        perPage: 20
     });
+    const [statistics, setStatistics] = useState(null);
+
+    // Fetch vendors
+    const fetchVendors = useCallback(async (page = 1) => {
+        try {
+            setLoading(true);
+            setError(null);
+
+            const filters = {
+                status: statusFilter !== 'all' ? statusFilter : undefined,
+                kyc_status: kycFilter !== 'all' ? kycFilter : undefined,
+                page,
+                per_page: pagination.perPage
+            };
+
+            const [vendorsResponse, statsResponse] = await Promise.all([
+                vendorAdminService.getAll(filters),
+                vendorAdminService.getStatistics()
+            ]);
+
+            // Handle both array and paginated response structures
+            const vendorsData = Array.isArray(vendorsResponse)
+                ? vendorsResponse
+                : (vendorsResponse?.data || []);
+
+            // Transform vendors for display
+            const transformedVendors = vendorsData.map(vendor => ({
+                id: vendor.id,
+                accountNumber: vendor.account_number,
+                name: vendor.user?.name || 'N/A',
+                email: vendor.user?.email || 'N/A',
+                phone: vendor.user?.phone || 'N/A',
+                company: vendor.company_name,
+                registeredAt: vendor.created_at,
+                kycStatus: vendor.kyc_status,
+                accountStatus: vendor.status,
+                totalSales: vendor.total_revenue || 0,
+                commissionsPaid: vendor.total_commissions || 0,
+                documentsCount: vendor.invoices_count || 0,
+                balance: vendor.balance || 0,
+                _original: vendor
+            }));
+
+            setVendors(transformedVendors);
+            setStatistics(statsResponse);
+
+            // Handle pagination data
+            if (vendorsResponse && !Array.isArray(vendorsResponse)) {
+                setPagination({
+                    currentPage: vendorsResponse.current_page || 1,
+                    lastPage: vendorsResponse.last_page || 1,
+                    total: vendorsResponse.total || transformedVendors.length,
+                    perPage: vendorsResponse.per_page || pagination.perPage
+                });
+            } else {
+                setPagination(prev => ({
+                    ...prev,
+                    total: transformedVendors.length
+                }));
+            }
+        } catch (err) {
+            setError(err.message || 'Impossible de charger les vendeurs');
+        } finally {
+            setLoading(false);
+        }
+    }, [statusFilter, kycFilter, pagination.perPage]);
+
+    useEffect(() => {
+        fetchVendors();
+    }, [fetchVendors]);
+
+    // Gestion des filtres avec réinitialisation de la pagination
+    const handleStatusFilterChange = (value) => {
+        setStatusFilter(value);
+        // La pagination sera réinitialisée automatiquement via le useCallback
+    };
+
+    const handleKycFilterChange = (value) => {
+        setKycFilter(value);
+    };
+
+    const handleResetFilters = () => {
+        setStatusFilter('all');
+        setKycFilter('all');
+    };
 
     const getKycStatusColor = (status) => {
         switch (status) {
             case 'approved': return { bg: '#D1FAE5', color: '#065F46', border: '#10B981' };
-            case 'pending': return { bg: '#FEF3C7', color: '#92400E', border: '#F59E0B' };
+            case 'pending':
+            case 'incomplete': return { bg: '#FEF3C7', color: '#92400E', border: '#F59E0B' };
             case 'rejected': return { bg: '#FEE2E2', color: '#991B1B', border: '#EF4444' };
             default: return { bg: '#F3F4F6', color: '#6B7280', border: '#9CA3AF' };
         }
     };
 
-    const handleApproveKyc = (vendor) => {
-        setVendors(vendors.map(v => v.id === vendor.id ? { ...v, kycStatus: 'approved' } : v));
-        showSuccess(`KYC approuvé pour ${vendor.name}`);
+    const handleApproveKyc = async (vendor) => {
+        setActionLoading(vendor.id);
+        try {
+            await vendorAdminService.updateKycStatus(vendor.id, 'approved');
+            setVendors(vendors.map(v => v.id === vendor.id ? { ...v, kycStatus: 'approved' } : v));
+            showSuccess(`KYC approuvé pour ${vendor.name}`);
+        } catch (err) {
+            showError(err.message || 'Erreur lors de l\'approbation du KYC');
+        } finally {
+            setActionLoading(null);
+        }
     };
 
-    const handleRejectKyc = (vendor) => {
-        setVendors(vendors.map(v => v.id === vendor.id ? { ...v, kycStatus: 'rejected' } : v));
-        showWarning(`KYC rejeté pour ${vendor.name}`);
+    const handleRejectKyc = async (vendor) => {
+        const result = await showAlert.prompt(
+            'Motif du rejet',
+            'Veuillez indiquer la raison du rejet du KYC :',
+            'Ex: Documents invalides ou illisibles...'
+        );
+
+        if (result.isConfirmed && result.value) {
+            setActionLoading(vendor.id);
+            try {
+                await vendorAdminService.updateKycStatus(vendor.id, 'rejected', result.value);
+                setVendors(vendors.map(v => v.id === vendor.id ? { ...v, kycStatus: 'rejected' } : v));
+                showWarning(`KYC rejeté pour ${vendor.name}`);
+            } catch (err) {
+                showError(err.message || 'Erreur lors du rejet du KYC');
+            } finally {
+                setActionLoading(null);
+            }
+        }
     };
 
-    const handleSuspendAccount = (vendor) => {
-        const newStatus = vendor.accountStatus === 'active' ? 'suspended' : 'active';
-        setVendors(vendors.map(v => v.id === vendor.id ? { ...v, accountStatus: newStatus } : v));
-        showWarning(`Compte ${newStatus === 'active' ? 'réactivé' : 'suspendu'} pour ${vendor.name}`);
+    const handleSuspendAccount = async (vendor) => {
+        if (vendor.accountStatus === 'active') {
+            // Suspendre le compte
+            const result = await showAlert.prompt(
+                'Suspendre le compte',
+                `Veuillez indiquer la raison de la suspension du compte de ${vendor.name} :`,
+                'Ex: Non-respect des conditions d\'utilisation...'
+            );
+
+            if (result.isConfirmed && result.value) {
+                setActionLoading(vendor.id);
+                try {
+                    await vendorAdminService.updateStatus(vendor.id, 'suspended', result.value);
+                    setVendors(vendors.map(v => v.id === vendor.id ? { ...v, accountStatus: 'suspended' } : v));
+                    showWarning(`Compte suspendu pour ${vendor.name}`);
+                } catch (err) {
+                    showError(err.message || 'Erreur lors de la suspension du compte');
+                } finally {
+                    setActionLoading(null);
+                }
+            }
+        } else if (vendor.accountStatus === 'pending') {
+            // Activer le compte (première activation)
+            const result = await showAlert.confirm(
+                'Activer le compte',
+                `Êtes-vous sûr de vouloir activer le compte de ${vendor.name} ?`,
+                'Activer'
+            );
+
+            if (result.isConfirmed) {
+                setActionLoading(vendor.id);
+                try {
+                    await vendorAdminService.updateStatus(vendor.id, 'active');
+                    setVendors(vendors.map(v => v.id === vendor.id ? { ...v, accountStatus: 'active' } : v));
+                    showSuccess(`Compte activé pour ${vendor.name}`);
+                } catch (err) {
+                    showError(err.message || 'Erreur lors de l\'activation du compte');
+                } finally {
+                    setActionLoading(null);
+                }
+            }
+        } else {
+            // Réactiver le compte (suspendu/bloqué)
+            const result = await showAlert.confirm(
+                'Réactiver le compte',
+                `Êtes-vous sûr de vouloir réactiver le compte de ${vendor.name} ?`,
+                'Réactiver'
+            );
+
+            if (result.isConfirmed) {
+                setActionLoading(vendor.id);
+                try {
+                    await vendorAdminService.updateStatus(vendor.id, 'active');
+                    setVendors(vendors.map(v => v.id === vendor.id ? { ...v, accountStatus: 'active' } : v));
+                    showSuccess(`Compte réactivé pour ${vendor.name}`);
+                } catch (err) {
+                    showError(err.message || 'Erreur lors de la réactivation du compte');
+                } finally {
+                    setActionLoading(null);
+                }
+            }
+        }
     };
 
     const handleDeleteVendor = async (id) => {
         const result = await showAlert.confirm(
             'Suppression',
-            'Êtes-vous sûr de vouloir supprimer ce vendeur ?',
+            'Êtes-vous sûr de vouloir supprimer ce vendeur ? Cette action est irréversible.',
             'Supprimer'
         );
 
         if (result.isConfirmed) {
-            setVendors(vendors.filter(v => v.id !== id));
-            showSuccess('Vendeur supprimé avec succès');
+            setDeleting(id);
+            try {
+                await vendorAdminService.delete(id);
+                setVendors(vendors.filter(v => v.id !== id));
+                showSuccess('Vendeur supprimé avec succès');
+            } catch (err) {
+                showError(err.message || 'Erreur lors de la suppression');
+            } finally {
+                setDeleting(null);
+            }
         }
     };
 
-    const handleSaveVendor = (vendorData) => {
-        if (selectedVendor) {
-            // Update
-            setVendors(vendors.map(v => v.id === selectedVendor.id ? {
-                ...v,
-                name: vendorData.clientName,
-                email: vendorData.clientEmail,
-                phone: vendorData.clientPhone,
-                company: vendorData.clientName,
-                ncc: vendorData.clientNcc,
-                clientType: vendorData.clientType,
-                currency: vendorData.currency,
-                exchangeRate: vendorData.exchangeRate
-            } : v));
-            showSuccess('Vendeur mis à jour avec succès !');
-        } else {
-            // Create
-            const newVendor = {
-                id: 'V' + Math.floor(Math.random() * 1000),
-                accountNumber: 'FNE-' + Math.floor(10000000 + Math.random() * 90000000).toString(),
-                name: vendorData.clientName,
-                email: vendorData.clientEmail,
-                phone: vendorData.clientPhone,
-                company: vendorData.clientName,
-                ncc: vendorData.clientNcc,
-                clientType: vendorData.clientType,
-                registeredAt: new Date().toISOString(),
-                kycStatus: 'pending',
-                accountStatus: 'active',
-                totalSales: 0,
-                commissionsPaid: 0,
-                documentsCount: 0
-            };
-            setVendors([...vendors, newVendor]);
-            showSuccess('Vendeur ajouté avec succès !');
+    const handleCreateTrialSubscription = async (vendor) => {
+        const result = await showAlert.confirm(
+            'Abonnement d\'essai',
+            `Créer un abonnement d'essai de 30 jours pour ${vendor.name} ?`,
+            'Créer'
+        );
+
+        if (result.isConfirmed) {
+            setActionLoading(vendor.id);
+            try {
+                await vendorAdminService.createTrialSubscription(vendor.id, 30);
+                showSuccess(`Abonnement d'essai créé pour ${vendor.name}`);
+                fetchVendors(pagination.currentPage);
+            } catch (err) {
+                showError(err.message || 'Erreur lors de la création de l\'abonnement');
+            } finally {
+                setActionLoading(null);
+            }
         }
-        setIsAddVendorModalOpen(false);
     };
 
-    const handleOpenAddModal = () => {
-        setSelectedVendor(null);
-        setIsAddVendorModalOpen(true);
+    const handleOpenDetailsModal = (vendor) => {
+        setSelectedVendorId(vendor.id);
+        setIsDetailsModalOpen(true);
     };
 
-    const handleOpenEditModal = (vendor) => {
-        setSelectedVendor(vendor);
-        setIsAddVendorModalOpen(true);
+    const handleCloseDetailsModal = () => {
+        setIsDetailsModalOpen(false);
+        setSelectedVendorId(null);
+    };
+
+    const handlePageChange = (page) => {
+        fetchVendors(page);
     };
 
     const columns = [
@@ -206,6 +313,16 @@ const VendorManagementPage = () => {
             sortable: true
         },
         {
+            key: 'totalSales',
+            label: 'CA Total',
+            sortable: true,
+            render: (row) => (
+                <span style={{ fontWeight: '600' }}>
+                    {formatCurrency(row.totalSales)}
+                </span>
+            )
+        },
+        {
             key: 'kycStatus',
             label: 'KYC',
             sortable: true,
@@ -224,7 +341,9 @@ const VendorManagementPage = () => {
                         border: `1px solid ${kycStyle.border}`,
                         textTransform: 'uppercase'
                     }}>
-                        {row.kycStatus === 'approved' ? 'Approuvé' : row.kycStatus === 'pending' ? 'En attente' : 'Rejeté'}
+                        {row.kycStatus === 'approved' ? 'Approuvé' :
+                         row.kycStatus === 'pending' || row.kycStatus === 'incomplete' ? 'En attente' :
+                         row.kycStatus === 'rejected' ? 'Rejeté' : row.kycStatus}
                     </span>
                 );
             }
@@ -245,92 +364,304 @@ const VendorManagementPage = () => {
                     color: row.accountStatus === 'active' ? 'var(--success)' : '#DC2626',
                     textTransform: 'uppercase'
                 }}>
-                    {row.accountStatus === 'active' ? 'Actif' : 'Suspendu'}
+                    {row.accountStatus === 'active' ? 'Actif' :
+                     row.accountStatus === 'pending' ? 'En attente' : 'Suspendu'}
                 </span>
             )
         }
     ];
 
-    const actions = [
-        {
-            label: 'Modifier',
-            icon: <Edit2 size={16} />,
-            onClick: (row) => handleOpenEditModal(row)
-        },
-        {
-            label: 'Approuver KYC',
-            icon: <CheckCircle size={16} />,
-            show: (row) => row.kycStatus === 'pending',
-            onClick: (row) => handleApproveKyc(row)
-        },
-        {
-            label: 'Rejeter KYC',
-            icon: <XCircle size={16} />,
-            show: (row) => row.kycStatus === 'pending',
-            onClick: (row) => handleRejectKyc(row)
-        },
-        {
-            label: 'Suspendre/Activer',
-            icon: <Clock size={16} />,
-            onClick: (row) => handleSuspendAccount(row)
-        },
-        {
-            label: 'Supprimer',
-            icon: <Trash2 size={16} />,
-            variant: 'danger',
-            onClick: (row) => handleDeleteVendor(row.id)
+    const renderActions = (row) => {
+        const isLoading = actionLoading === row.id || deleting === row.id;
+
+        if (isLoading) {
+            return (
+                <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', padding: '0.25rem' }}>
+                    <Loader2 size={18} style={{ animation: 'spin 1s linear infinite', color: 'var(--primary)' }} />
+                </div>
+            );
         }
-    ];
+
+        return (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+                {/* Voir détails */}
+                <button className="btn-icon" title="Voir détails" onClick={() => handleOpenDetailsModal(row)}>
+                    <Eye size={16} />
+                </button>
+
+                {/* KYC : mutuellement exclusifs */}
+                {row.kycStatus !== 'approved' && (
+                    <button className="btn-icon" title="Approuver KYC" onClick={() => handleApproveKyc(row)} style={{ color: 'var(--success)' }}>
+                        <CheckCircle size={16} />
+                    </button>
+                )}
+                {row.kycStatus === 'approved' && (
+                    <button className="btn-icon" title="Rejeter KYC" onClick={() => handleRejectKyc(row)} style={{ color: 'var(--warning)' }}>
+                        <XCircle size={16} />
+                    </button>
+                )}
+
+                {/* Statut : Activer / Suspendre / Réactiver */}
+                {row.accountStatus === 'pending' && (
+                    <button className="btn-icon" title="Activer" onClick={() => handleSuspendAccount(row)} style={{ color: 'var(--success)' }}>
+                        <Power size={16} />
+                    </button>
+                )}
+                {row.accountStatus === 'active' && (
+                    <button className="btn-icon" title="Suspendre" onClick={() => handleSuspendAccount(row)} style={{ color: 'var(--warning)' }}>
+                        <Clock size={16} />
+                    </button>
+                )}
+                {(row.accountStatus === 'suspended' || row.accountStatus === 'blocked') && (
+                    <button className="btn-icon" title="Réactiver" onClick={() => handleSuspendAccount(row)} style={{ color: 'var(--primary)' }}>
+                        <RefreshCw size={16} />
+                    </button>
+                )}
+
+                {/* Abonnement essai */}
+                <button className="btn-icon" title="Abonnement essai" onClick={() => handleCreateTrialSubscription(row)}>
+                    <Gift size={16} />
+                </button>
+
+                {/* Supprimer */}
+                <button className="btn-icon" title="Supprimer" onClick={() => handleDeleteVendor(row.id)} style={{ color: 'var(--danger)' }}>
+                    <Trash2 size={16} />
+                </button>
+            </div>
+        );
+    };
+
+    // Loading state
+    if (loading && vendors.length === 0) {
+        return <PageLoader message="Chargement des vendeurs" />;
+    }
+
+    // Error state
+    if (error && vendors.length === 0) {
+        return (
+            <div>
+                <div className="flex-between" style={{ marginBottom: '2.5rem' }}>
+                    <div>
+                        <h1 style={{ fontSize: '1.875rem', fontWeight: '800', color: 'var(--primary)', marginBottom: '0.5rem' }}>
+                            Gestion des Vendeurs
+                        </h1>
+                        <p className="text-muted">Gérez les vendeurs, validez les KYC et surveillez l'activité.</p>
+                    </div>
+                </div>
+                <Card style={{ padding: '2rem', textAlign: 'center' }}>
+                    <AlertCircle size={48} style={{ color: 'var(--danger)', marginBottom: '1rem' }} />
+                    <h3 style={{ color: 'var(--danger)', marginBottom: '0.5rem' }}>Erreur de chargement</h3>
+                    <p style={{ color: 'var(--text-muted)', marginBottom: '1rem' }}>{error}</p>
+                    <Button
+                        variant="primary"
+                        onClick={() => fetchVendors()}
+                        loading={loading}
+                        icon={<RefreshCw size={18} />}
+                    >
+                        Réessayer
+                    </Button>
+                </Card>
+            </div>
+        );
+    }
 
     return (
         <div>
+            <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
             <div className="flex-between" style={{ marginBottom: '2.5rem' }}>
                 <div>
                     <h1 style={{ fontSize: '1.875rem', fontWeight: '800', color: 'var(--primary)', marginBottom: '0.5rem' }}>
                         Gestion des Vendeurs
                     </h1>
-                    <p className="text-muted">Gérez les vendeurs, validez les KYC et surveillez l'activité.</p>
-                </div>
-                <div style={{ display: 'flex', gap: '1rem' }}>
-                    <button onClick={handleOpenAddModal} className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                        <Users size={18} /> Ajouter un Vendeur
-                    </button>
-                    <button className="btn btn-light" style={{ border: '1px solid var(--border-color)' }}>
-                        <Download size={18} /> Exporter
-                    </button>
+                    <p className="text-muted">Gérez les vendeurs, validez les KYC et surveillez l'activité. ({pagination.total} vendeurs)</p>
                 </div>
             </div>
 
+            {/* Stats Cards */}
+            {statistics && (
+                <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+                    gap: '1.5rem',
+                    marginBottom: '2rem'
+                }}>
+                    <Card
+                        style={{
+                            padding: '1.25rem',
+                            cursor: 'pointer',
+                            transition: 'all 0.2s',
+                            border: statusFilter === 'all' && kycFilter === 'all' ? '2px solid var(--primary)' : '1px solid var(--border-color)'
+                        }}
+                        onClick={() => { setStatusFilter('all'); setKycFilter('all'); }}
+                    >
+                        <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>
+                            Total Vendeurs
+                        </p>
+                        <h3 style={{ fontSize: '1.5rem', fontWeight: '700', color: 'var(--text-main)' }}>
+                            {statistics.total_vendors ?? 0}
+                        </h3>
+                    </Card>
+                    <Card
+                        style={{
+                            padding: '1.25rem',
+                            cursor: 'pointer',
+                            transition: 'all 0.2s',
+                            border: statusFilter === 'active' ? '2px solid var(--success)' : '1px solid var(--border-color)'
+                        }}
+                        onClick={() => { setStatusFilter('active'); setKycFilter('all'); }}
+                    >
+                        <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>
+                            Vendeurs Actifs
+                        </p>
+                        <h3 style={{ fontSize: '1.5rem', fontWeight: '700', color: 'var(--success)' }}>
+                            {statistics.active_vendors ?? 0}
+                        </h3>
+                    </Card>
+                    <Card
+                        style={{
+                            padding: '1.25rem',
+                            cursor: 'pointer',
+                            transition: 'all 0.2s',
+                            border: kycFilter === 'pending' ? '2px solid var(--warning)' : '1px solid var(--border-color)'
+                        }}
+                        onClick={() => { setKycFilter('pending'); setStatusFilter('all'); }}
+                    >
+                        <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>
+                            KYC en attente
+                        </p>
+                        <h3 style={{ fontSize: '1.5rem', fontWeight: '700', color: 'var(--warning)' }}>
+                            {statistics.kyc_pending ?? 0}
+                        </h3>
+                    </Card>
+                    <Card
+                        style={{
+                            padding: '1.25rem',
+                            cursor: 'pointer',
+                            transition: 'all 0.2s',
+                            border: statusFilter === 'pending' ? '2px solid var(--primary)' : '1px solid var(--border-color)'
+                        }}
+                        onClick={() => { setStatusFilter('pending'); setKycFilter('all'); }}
+                    >
+                        <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>
+                            Nouveaux ce mois
+                        </p>
+                        <h3 style={{ fontSize: '1.5rem', fontWeight: '700', color: 'var(--primary)' }}>
+                            {statistics.new_this_month ?? 0}
+                        </h3>
+                    </Card>
+                </div>
+            )}
+
             <DataTable
                 columns={columns}
-                data={statusFilteredVendors}
-                actions={actions}
+                data={vendors}
+                renderRowActions={renderActions}
                 searchPlaceholder="Rechercher par nom, email ou entreprise..."
-                selectable
                 renderToolbar={
-                    <select
-                        value={statusFilter}
-                        onChange={(e) => setStatusFilter(e.target.value)}
-                        style={{
-                            padding: '0.5rem 1rem',
-                            border: '1px solid var(--border-color)',
-                            borderRadius: 'var(--radius-md)',
-                            fontSize: '0.875rem',
-                            minWidth: '200px'
-                        }}
-                    >
-                        <option value="all">Tous les statuts</option>
-                        <option value="active">Actifs</option>
-                        <option value="suspended">Suspendus</option>
-                    </select>
+                    <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                        <select
+                            value={statusFilter}
+                            onChange={(e) => handleStatusFilterChange(e.target.value)}
+                            style={{
+                                padding: '0.5rem 1rem',
+                                border: '1px solid var(--border-color)',
+                                borderRadius: 'var(--radius-md)',
+                                fontSize: '0.875rem',
+                                minWidth: '180px',
+                                backgroundColor: 'var(--bg-main)',
+                                color: 'var(--text-main)',
+                                cursor: 'pointer'
+                            }}
+                        >
+                            <option value="all">Statut: Tous</option>
+                            <option value="active">Statut: Actif</option>
+                            <option value="pending">Statut: En attente</option>
+                            <option value="suspended">Statut: Suspendu</option>
+                            <option value="blocked">Statut: Bloqué</option>
+                        </select>
+                        <select
+                            value={kycFilter}
+                            onChange={(e) => handleKycFilterChange(e.target.value)}
+                            style={{
+                                padding: '0.5rem 1rem',
+                                border: '1px solid var(--border-color)',
+                                borderRadius: 'var(--radius-md)',
+                                fontSize: '0.875rem',
+                                minWidth: '180px',
+                                backgroundColor: 'var(--bg-main)',
+                                color: 'var(--text-main)',
+                                cursor: 'pointer'
+                            }}
+                        >
+                            <option value="all">KYC: Tous</option>
+                            <option value="approved">KYC: Approuvé</option>
+                            <option value="pending">KYC: En attente</option>
+                            <option value="incomplete">KYC: Incomplet</option>
+                            <option value="rejected">KYC: Rejeté</option>
+                        </select>
+                        {(statusFilter !== 'all' || kycFilter !== 'all') && (
+                            <>
+                                <button
+                                    onClick={handleResetFilters}
+                                    style={{
+                                        padding: '0.5rem 1rem',
+                                        border: '1px solid var(--danger)',
+                                        borderRadius: 'var(--radius-md)',
+                                        fontSize: '0.875rem',
+                                        backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                                        color: 'var(--danger)',
+                                        cursor: 'pointer',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '0.5rem'
+                                    }}
+                                >
+                                    <XCircle size={16} />
+                                    Réinitialiser
+                                </button>
+                                <span style={{
+                                    padding: '0.5rem 1rem',
+                                    fontSize: '0.875rem',
+                                    color: 'var(--text-secondary)',
+                                    backgroundColor: 'var(--bg-secondary)',
+                                    borderRadius: 'var(--radius-md)',
+                                    fontWeight: '500'
+                                }}>
+                                    {pagination.total} résultat{pagination.total > 1 ? 's' : ''} trouvé{pagination.total > 1 ? 's' : ''}
+                                </span>
+                            </>
+                        )}
+                    </div>
                 }
             />
 
-            <AddVendorModal
-                isOpen={isAddVendorModalOpen}
-                onClose={() => setIsAddVendorModalOpen(false)}
-                onSave={handleSaveVendor}
-                vendor={selectedVendor}
+            {/* Pagination */}
+            {pagination.lastPage > 1 && (
+                <div style={{ display: 'flex', justifyContent: 'center', gap: '0.5rem', marginTop: '2rem' }}>
+                    <button
+                        className="btn btn-light"
+                        onClick={() => handlePageChange(pagination.currentPage - 1)}
+                        disabled={pagination.currentPage <= 1 || loading}
+                    >
+                        Précédent
+                    </button>
+                    <span style={{ display: 'flex', alignItems: 'center', padding: '0 1rem', color: 'var(--text-muted)' }}>
+                        Page {pagination.currentPage} sur {pagination.lastPage}
+                    </span>
+                    <button
+                        className="btn btn-light"
+                        onClick={() => handlePageChange(pagination.currentPage + 1)}
+                        disabled={pagination.currentPage >= pagination.lastPage || loading}
+                    >
+                        Suivant
+                    </button>
+                </div>
+            )}
+
+            <VendorDetailsModal
+                isOpen={isDetailsModalOpen}
+                onClose={handleCloseDetailsModal}
+                vendorId={selectedVendorId}
             />
         </div>
     );

@@ -3,7 +3,7 @@ import logo from '../../../../assets/logo.png';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
     LayoutDashboard, FileText, Users, CreditCard, Settings,
-    FileCheck, ShieldCheck, Wallet, TrendingUp, Shield, UserCog
+    FileCheck, ShieldCheck, Wallet, TrendingUp, Shield, UserCog, KeyRound
 } from 'lucide-react';
 
 import { useAuth } from '../../../../auth/AuthProvider';
@@ -91,12 +91,6 @@ const Sidebar = () => {
             key: menuKeys.CONFORMITE_AML
         },
         {
-            icon: <FileCheck size={20} />,
-            label: 'Rapports DGI',
-            path: `${basePath}/reports`,
-            key: menuKeys.RAPPORTS_DGI
-        },
-        {
             icon: <FileText size={20} />,
             label: 'Vérification FNE',
             path: `${basePath}/fne-verification`,
@@ -109,6 +103,12 @@ const Sidebar = () => {
             label: 'Gestion Utilisateurs',
             path: `${basePath}/users`,
             key: menuKeys.GESTION_UTILISATEURS
+        },
+        {
+            icon: <KeyRound size={20} />,
+            label: 'Profils & Droits',
+            path: `${basePath}/profiles`,
+            key: menuKeys.GESTION_PROFILS
         },
         {
             icon: <ShieldCheck size={20} />,
@@ -177,23 +177,47 @@ const Sidebar = () => {
         }}>
             {/* Brand Header */}
             <div style={{
-                padding: '2rem 1.5rem',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.75rem',
+                padding: '1.5rem',
                 borderBottom: '1px solid rgba(255, 255, 255, 0.1)'
             }}>
-
-
                 <div style={{
-                    minWidth: '55px',
-                    height: '55px',
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'center'
+                    gap: '0.75rem',
+                    marginBottom: user?.vendor?.account_number ? '1rem' : 0
                 }}>
-                    <img src={logo} alt="FNE Connect" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                    <div style={{
+                        minWidth: '55px',
+                        height: '55px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center'
+                    }}>
+                        <img src={logo} alt="FNE Connect" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                    </div>
                 </div>
+                {/* Account Number for Vendors */}
+                {user?.vendor?.account_number && (
+                    <div style={{
+                        backgroundColor: 'rgba(255, 255, 255, 0.1)',
+                        padding: '0.75rem',
+                        borderRadius: 'var(--radius-md)',
+                        textAlign: 'center'
+                    }}>
+                        <p style={{ fontSize: '0.7rem', color: 'rgba(255, 255, 255, 0.5)', marginBottom: '0.25rem', textTransform: 'uppercase' }}>
+                            N° Compte
+                        </p>
+                        <p style={{
+                            fontSize: '0.95rem',
+                            fontWeight: '700',
+                            color: 'white',
+                            fontFamily: 'monospace',
+                            letterSpacing: '0.5px'
+                        }}>
+                            {user.vendor.account_number}
+                        </p>
+                    </div>
+                )}
             </div>
 
             {/* Navigation */}

@@ -1,15 +1,25 @@
 import React, { useState } from 'react';
 import Button from '../../../../components/ui/Button';
-import { FileText, ArrowRight, X } from 'lucide-react';
+import { FileText, ArrowRight, X, CreditCard } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { useDocumentStore } // from '../../../store' // TODO: Fix store path;
 import { useNotifications } from '../../../context/NotificationContext';
+import invoiceService from '../../../../services/invoiceService';
 
-const DocumentTransformModal = ({ isOpen, onClose, document, transformType }) => {
+const PAYMENT_METHODS = [
+    { value: 'wave', label: 'Wave' },
+    { value: 'orange_money', label: 'Orange Money' },
+    { value: 'mtn_momo', label: 'MTN MoMo' },
+    { value: 'moov_money', label: 'Moov Money' },
+    { value: 'card', label: 'Carte bancaire' },
+    { value: 'balance', label: 'Solde disponible' },
+];
+
+const DocumentTransformModal = ({ isOpen, onClose, document, transformType, onSuccess }) => {
     const navigate = useNavigate();
-    const { transformToProforma, transformToInvoice } = useDocumentStore();
-    const { showSuccess, showLoading, dismissToast } = useNotifications();
+    const { showSuccess, showError, showLoading, dismissToast } = useNotifications();
     const [isTransforming, setIsTransforming] = useState(false);
+    const [paymentMethod, setPaymentMethod] = useState('wave');
+    const [transactionRef, setTransactionRef] = useState('');
 
     if (!isOpen || !document) return null;
 
@@ -20,8 +30,21 @@ const DocumentTransformModal = ({ isOpen, onClose, document, transformType }) =>
                 description: 'Voulez-vous transformer ce devis en facture proforma ?',
                 from: 'Devis',
                 to: 'Proforma',
-                fromId: document.id,
-                toPrefix: 'PRO'
+                targetType: 'proforma',
+                toPrefix: 'PRO',
+                requiresCommission: false,
+                redirectPath: '/dashboard/proformas'
+            };
+        } else if (transformType === 'quote-to-invoice') {
+            return {
+                title: 'Transformer en Facture',
+                description: 'Voulez-vous transformer ce devis en facture ?',
+                from: 'Devis',
+                to: 'Facture',
+                targetType: 'invoice',
+                toPrefix: 'FAC',
+                requiresCommission: true,
+                redirectPath: '/dashboard/invoices'
             };
         } else if (transformType === 'proforma-to-invoice') {
             return {
@@ -29,8 +52,10 @@ const DocumentTransformModal = ({ isOpen, onClose, document, transformType }) =>
                 description: 'Voulez-vous transformer cette proforma en facture ?',
                 from: 'Proforma',
                 to: 'Facture',
-                fromId: document.id,
-                toPrefix: 'FAC'
+                targetType: 'invoice',
+                toPrefix: 'FAC',
+                requiresCommission: true,
+                redirectPath: '/dashboard/invoices'
             };
         }
         return {};
@@ -39,25 +64,46 @@ const DocumentTransformModal = ({ isOpen, onClose, document, transformType }) =>
     const info = getTransformInfo();
 
     const handleTransform = async () => {
+        // Validate commission payment if required
+        if (info.requiresCommission && !transactionRef.trim()) {
+            showError('Veuillez saisir la référence de la transaction');
+            return;
+        }
+
         setIsTransforming(true);
         const loadingToast = showLoading('Transformation en cours...');
 
-        // Simulate API call
-        setTimeout(() => {
-            if (transformType === 'quote-to-proforma') {
-                transformToProforma(document.id);
-                dismissToast(loadingToast);
-                showSuccess(`Proforma créée avec succès !`);
-                navigate('/dashboard/proformas');
-            } else if (transformType === 'proforma-to-invoice') {
-                transformToInvoice(document.id);
-                dismissToast(loadingToast);
-                showSuccess(`Facture créée avec succès !`);
-                navigate('/dashboard/invoices');
+        try {
+            const commissionPayment = info.requiresCommission ? {
+                payment_method: paymentMethod,
+                transaction_ref: transactionRef
+            } : undefined;
+
+            const result = await invoiceService.convert(document.id, info.targetType, commissionPayment);
+
+            dismissToast(loadingToast);
+
+            const successMessage = info.targetType === 'invoice'
+                ? `Facture créée avec succès ! En attente de vérification.`
+                : `${info.to} créé(e) avec succès !`;
+
+            showSuccess(successMessage);
+
+            // Call onSuccess callback if provided
+            if (onSuccess) {
+                onSuccess(result);
             }
-            setIsTransforming(false);
+
             onClose();
-        }, 1500);
+            navigate(info.redirectPath);
+
+        } catch (error) {
+            dismissToast(loadingToast);
+            const errorMessage = error.response?.data?.message || 'Erreur lors de la transformation';
+            showError(errorMessage);
+        } finally {
+            setIsTransforming(false);
+        }
     };
 
     return (
@@ -81,7 +127,9 @@ const DocumentTransformModal = ({ isOpen, onClose, document, transformType }) =>
                 width: '100%',
                 padding: '2rem',
                 boxShadow: 'var(--shadow-xl)',
-                position: 'relative'
+                position: 'relative',
+                maxHeight: '90vh',
+                overflowY: 'auto'
             }}>
                 {/* Close button */}
                 <button
@@ -131,7 +179,7 @@ const DocumentTransformModal = ({ isOpen, onClose, document, transformType }) =>
                 <p style={{
                     textAlign: 'center',
                     color: 'var(--text-secondary)',
-                    marginBottom: '2rem'
+                    marginBottom: '1.5rem'
                 }}>
                     {info.description}
                 </p>
@@ -141,7 +189,7 @@ const DocumentTransformModal = ({ isOpen, onClose, document, transformType }) =>
                     backgroundColor: 'var(--bg-main)',
                     borderRadius: 'var(--radius-md)',
                     padding: '1.5rem',
-                    marginBottom: '2rem'
+                    marginBottom: '1.5rem'
                 }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
                         <div>
@@ -149,7 +197,7 @@ const DocumentTransformModal = ({ isOpen, onClose, document, transformType }) =>
                                 {info.from}
                             </p>
                             <p style={{ fontWeight: '600', color: 'var(--text-main)' }}>
-                                {document.id}
+                                {document.invoice_number || document.id}
                             </p>
                         </div>
                         <ArrowRight size={24} color="var(--primary)" />
@@ -158,7 +206,7 @@ const DocumentTransformModal = ({ isOpen, onClose, document, transformType }) =>
                                 {info.to}
                             </p>
                             <p style={{ fontWeight: '600', color: 'var(--primary)' }}>
-                                {info.toPrefix}-{Date.now()}
+                                Nouveau
                             </p>
                         </div>
                     </div>
@@ -166,16 +214,87 @@ const DocumentTransformModal = ({ isOpen, onClose, document, transformType }) =>
                     <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
                             <span style={{ color: 'var(--text-secondary)' }}>Client</span>
-                            <span style={{ fontWeight: '500' }}>{document.client.name}</span>
+                            <span style={{ fontWeight: '500' }}>{document.client_name || document.client?.name}</span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                             <span style={{ color: 'var(--text-secondary)' }}>Montant TTC</span>
                             <span style={{ fontWeight: '600', color: 'var(--primary)' }}>
-                                {document.totalTTC?.toLocaleString('fr-FR')} FCFA
+                                {(document.total_ttc || document.totalTTC)?.toLocaleString('fr-FR')} FCFA
                             </span>
                         </div>
                     </div>
                 </div>
+
+                {/* Commission Payment Section (only for conversion to invoice) */}
+                {info.requiresCommission && (
+                    <div style={{
+                        backgroundColor: '#fef3c7',
+                        border: '1px solid #f59e0b',
+                        borderRadius: 'var(--radius-md)',
+                        padding: '1rem',
+                        marginBottom: '1.5rem'
+                    }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
+                            <CreditCard size={20} color="#d97706" />
+                            <span style={{ fontWeight: '600', color: '#92400e' }}>Paiement de la commission</span>
+                        </div>
+
+                        <div style={{ marginBottom: '1rem' }}>
+                            <label style={{
+                                display: 'block',
+                                fontSize: '0.875rem',
+                                fontWeight: '500',
+                                marginBottom: '0.5rem',
+                                color: '#78350f'
+                            }}>
+                                Méthode de paiement
+                            </label>
+                            <select
+                                value={paymentMethod}
+                                onChange={(e) => setPaymentMethod(e.target.value)}
+                                style={{
+                                    width: '100%',
+                                    padding: '0.75rem',
+                                    borderRadius: 'var(--radius-md)',
+                                    border: '1px solid var(--border-color)',
+                                    fontSize: '0.875rem',
+                                    backgroundColor: 'white'
+                                }}
+                            >
+                                {PAYMENT_METHODS.map(method => (
+                                    <option key={method.value} value={method.value}>
+                                        {method.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div>
+                            <label style={{
+                                display: 'block',
+                                fontSize: '0.875rem',
+                                fontWeight: '500',
+                                marginBottom: '0.5rem',
+                                color: '#78350f'
+                            }}>
+                                Référence de la transaction *
+                            </label>
+                            <input
+                                type="text"
+                                value={transactionRef}
+                                onChange={(e) => setTransactionRef(e.target.value)}
+                                placeholder="Ex: TXN-123456789"
+                                style={{
+                                    width: '100%',
+                                    padding: '0.75rem',
+                                    borderRadius: 'var(--radius-md)',
+                                    border: '1px solid var(--border-color)',
+                                    fontSize: '0.875rem'
+                                }}
+                            />
+                        </div>
+                    </div>
+                )}
 
                 {/* Actions */}
                 <div style={{ display: 'flex', gap: '1rem' }}>

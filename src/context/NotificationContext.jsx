@@ -1,5 +1,5 @@
 import React, { createContext, useContext } from 'react';
-import toast, { Toaster } from 'react-hot-toast';
+import toast from 'react-hot-toast';
 
 const NotificationContext = createContext();
 
@@ -111,7 +111,6 @@ export const NotificationProvider = ({ children }) => {
     return (
         <NotificationContext.Provider value={value}>
             {children}
-            <Toaster />
         </NotificationContext.Provider>
     );
 };

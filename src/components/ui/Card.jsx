@@ -12,6 +12,7 @@ const Card = ({ children, className = '', glass = false, hover = false, padding 
                 transition: 'all var(--transition-normal)',
                 position: 'relative',
                 overflow: 'hidden',
+                minWidth: 0,
                 ...style
             }}
             {...props}

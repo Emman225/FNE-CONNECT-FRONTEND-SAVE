@@ -16,6 +16,7 @@ const Topbar = () => {
     const isAdminArea = location.pathname.startsWith('/admin');
     const basePath = isAdminArea ? '/admin/dashboard' : '/dashboard';
     const profilePath = isAdminArea ? '/admin/dashboard/profile' : '/dashboard/settings';
+    const notificationPath = isAdminArea ? '/admin/dashboard/notifications' : '/dashboard/notifications';
 
     // Get role label or fallback
     const userRoleLabel = user?.role ? roleLabels[user.role] : 'Utilisateur';
@@ -111,6 +112,7 @@ const Topbar = () => {
             <div style={{ display: 'flex', alignItems: 'center', gap: '2rem' }}>
                 {/* Notifications */}
                 <button
+                    onClick={() => navigate(notificationPath)}
                     style={{
                         background: 'transparent',
                         border: '1px solid var(--border-color)', // Default border
@@ -187,22 +189,35 @@ const Topbar = () => {
                         }}
                     >
                         <div style={{
-                            width: '36px', // Reduced from 42px
-                            height: '36px', // Reduced from 42px
-                            background: 'var(--gradient-dual)',
-                            borderRadius: '10px', // Adjusted radius
+                            width: '38px',
+                            height: '38px',
+                            background: user?.avatarUrl ? '#f8f9fa' : 'var(--gradient-dual)',
+                            borderRadius: '50%',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
                             overflow: 'hidden',
                             color: 'white',
-                            textAlign: 'center', // Ensure icon is centered
-                            boxShadow: '0 4px 10px rgba(16, 185, 129, 0.3)',
-                            border: '2px solid rgba(255,255,255,0.8)',
+                            textAlign: 'center',
+                            boxShadow: user?.avatarUrl ? '0 2px 8px rgba(0,0,0,0.15)' : '0 4px 10px rgba(16, 185, 129, 0.3)',
+                            border: user?.avatarUrl ? '2px solid var(--primary)' : '2px solid rgba(255,255,255,0.8)',
                             transition: 'transform 0.3s ease',
                             flexShrink: 0
                         }}>
-                            <User size={18} />
+                            {user?.avatarUrl ? (
+                                <img
+                                    src={user.avatarUrl}
+                                    alt={userName}
+                                    style={{
+                                        width: '100%',
+                                        height: '100%',
+                                        objectFit: 'contain',
+                                        borderRadius: '50%'
+                                    }}
+                                />
+                            ) : (
+                                <User size={18} />
+                            )}
                         </div>
 
                         <div className="hide-on-mobile" style={{ textAlign: 'left', padding: '0 0.5rem' }}>

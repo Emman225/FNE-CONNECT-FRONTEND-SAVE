@@ -1,46 +1,153 @@
 import React, { useState } from 'react';
 import Button from '../../../../components/ui/Button';
-import { Download, FileText, Calendar, Filter } from 'lucide-react';
-import { MOCK_AML_ALERTS } from '../../../data/mockData';
-import { format, startOfMonth, endOfMonth } from 'date-fns';
+import { Download, FileText, Filter } from 'lucide-react';
+import { format, startOfMonth, endOfMonth, subMonths, startOfQuarter, endOfQuarter } from 'date-fns';
 import { fr } from 'date-fns/locale';
-import { useNotifications } from '../../../context/NotificationContext';
+import { useNotifications } from '../../../../context/NotificationContext';
+import amlService from '../../../../services/amlService';
 
-const CentifReportGenerator = () => {
-    const { showSuccess, showLoading, dismissToast } = useNotifications();
+const CentifReportGenerator = ({ alerts = [], statistics = null, onClose }) => {
+    const { showSuccess, showError, showLoading, dismissToast } = useNotifications();
     const [reportPeriod, setReportPeriod] = useState('current_month');
     const [startDate, setStartDate] = useState(format(startOfMonth(new Date()), 'yyyy-MM-dd'));
     const [endDate, setEndDate] = useState(format(endOfMonth(new Date()), 'yyyy-MM-dd'));
     const [includeResolved, setIncludeResolved] = useState(true);
     const [isGenerating, setIsGenerating] = useState(false);
 
+    // Calculate date range based on period selection
+    const getDateRange = () => {
+        const now = new Date();
+        switch (reportPeriod) {
+            case 'current_month':
+                return {
+                    start: format(startOfMonth(now), 'yyyy-MM-dd'),
+                    end: format(endOfMonth(now), 'yyyy-MM-dd')
+                };
+            case 'last_month':
+                const lastMonth = subMonths(now, 1);
+                return {
+                    start: format(startOfMonth(lastMonth), 'yyyy-MM-dd'),
+                    end: format(endOfMonth(lastMonth), 'yyyy-MM-dd')
+                };
+            case 'quarter':
+                return {
+                    start: format(startOfQuarter(now), 'yyyy-MM-dd'),
+                    end: format(endOfQuarter(now), 'yyyy-MM-dd')
+                };
+            case 'custom':
+            default:
+                return { start: startDate, end: endDate };
+        }
+    };
+
     const handleGenerateReport = async () => {
         setIsGenerating(true);
         const loadingToast = showLoading('Génération du rapport CENTIF en cours...');
 
-        // Simulate report generation
-        setTimeout(() => {
-            dismissToast(loadingToast);
-            showSuccess('Rapport CENTIF généré avec succès !');
-            setIsGenerating(false);
+        try {
+            const dateRange = getDateRange();
 
-            // Simulate download
-            console.log('Downloading CENTIF report:', {
-                period: reportPeriod,
-                startDate,
-                endDate,
-                includeResolved
+            // Try to generate report via API
+            const response = await amlService.generateCentifReport({
+                start_date: dateRange.start,
+                end_date: dateRange.end,
+                include_resolved: includeResolved
             });
-        }, 2500);
+
+            dismissToast(loadingToast);
+
+            // If API returns a download URL or blob, handle it
+            if (response.url) {
+                // Open the PDF in a new tab
+                window.open(response.url, '_blank');
+                showSuccess('Rapport CENTIF généré avec succès !');
+            } else if (response.data) {
+                // If blob data, create download
+                const blob = new Blob([response.data], { type: 'application/pdf' });
+                const url = window.URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `rapport-centif-${dateRange.start}-${dateRange.end}.pdf`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                window.URL.revokeObjectURL(url);
+                showSuccess('Rapport CENTIF téléchargé avec succès !');
+            } else {
+                showSuccess('Rapport CENTIF généré avec succès !');
+            }
+
+            if (onClose) {
+                onClose();
+            }
+        } catch (err) {
+            dismissToast(loadingToast);
+            // Fallback to CSV export if PDF generation fails
+            try {
+                await handleExportCSV();
+            } catch (csvErr) {
+                showError(err.message || 'Erreur lors de la génération du rapport');
+            }
+        } finally {
+            setIsGenerating(false);
+        }
     };
 
+    // Fallback CSV export
+    const handleExportCSV = async () => {
+        const dateRange = getDateRange();
+        const filteredAlerts = alerts.filter(alert => {
+            const alertDate = new Date(alert.createdAt);
+            const inDateRange = alertDate >= new Date(dateRange.start) && alertDate <= new Date(dateRange.end);
+            const matchesStatus = includeResolved || alert.status === 'pending';
+            return inDateRange && matchesStatus;
+        });
+
+        // Build CSV content
+        const BOM = '\uFEFF';
+        const headers = ['Référence', 'Vendeur', 'Type', 'Description', 'Montant', 'Sévérité', 'Statut', 'Date', 'Résolution'];
+        const rows = filteredAlerts.map(alert => [
+            alert.id,
+            alert.vendorName,
+            alert.type,
+            `"${(alert.description || '').replace(/"/g, '""')}"`,
+            alert.amount || 0,
+            alert.severity,
+            alert.status,
+            alert.createdAt ? format(new Date(alert.createdAt), 'dd/MM/yyyy', { locale: fr }) : '',
+            alert.resolution || ''
+        ]);
+
+        const csvContent = BOM + headers.join(';') + '\n' + rows.map(row => row.join(';')).join('\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `rapport-centif-${dateRange.start}-${dateRange.end}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.URL.revokeObjectURL(url);
+        showSuccess('Rapport CENTIF exporté en CSV avec succès !');
+    };
+
+    // Use statistics from props or calculate from alerts
     const getAlertStats = () => {
-        const alerts = MOCK_AML_ALERTS;
+        if (statistics) {
+            return {
+                total: (statistics.pending_count || 0) + (statistics.reviewed_count || 0),
+                pending: statistics.pending_count || 0,
+                reviewed: statistics.reviewed_count || 0,
+                high: statistics.high_severity_count || 0,
+                medium: alerts.filter(a => a.severity === 'medium').length,
+                low: alerts.filter(a => a.severity === 'low').length
+            };
+        }
         return {
             total: alerts.length,
             pending: alerts.filter(a => a.status === 'pending').length,
             reviewed: alerts.filter(a => a.status === 'reviewed').length,
-            high: alerts.filter(a => a.severity === 'high').length,
+            high: alerts.filter(a => a.severity === 'high' || a.severity === 'critical').length,
             medium: alerts.filter(a => a.severity === 'medium').length,
             low: alerts.filter(a => a.severity === 'low').length
         };

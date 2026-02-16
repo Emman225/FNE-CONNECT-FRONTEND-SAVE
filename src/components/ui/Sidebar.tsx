@@ -3,7 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import logo from '../../assets/logo.png';
 import {
     LayoutDashboard, FileText, Users, CreditCard, Settings,
-    FileCheck, ShieldCheck, Wallet, TrendingUp, Shield, UserCog
+    FileCheck, ShieldCheck, Wallet, TrendingUp, Shield, UserCog, KeyRound
 } from 'lucide-react';
 
 import { useAuth } from '../../auth/AuthProvider';
@@ -98,10 +98,10 @@ const Sidebar = () => {
             key: menuKeys.CONFORMITE_AML
         },
         {
-            type: 'link', icon: <FileCheck size={20} />,
-            label: 'Rapports DGI',
-            path: `${basePath}/reports`,
-            key: menuKeys.RAPPORTS_DGI
+            type: 'link', icon: <FileText size={20} />,
+            label: 'Vérification FNE',
+            path: `${basePath}/fne-verification`,
+            key: menuKeys.VERIFICATION_FNE
         },
 
         { type: 'header', label: 'ADMINISTRATION', key: null },
@@ -110,6 +110,12 @@ const Sidebar = () => {
             label: 'Gestion Utilisateurs',
             path: `${basePath}/users`,
             key: menuKeys.GESTION_UTILISATEURS
+        },
+        {
+            type: 'link', icon: <KeyRound size={20} />,
+            label: 'Profils & Droits',
+            path: `${basePath}/profiles`,
+            key: menuKeys.GESTION_PROFILS
         },
         {
             type: 'link', icon: <ShieldCheck size={20} />,

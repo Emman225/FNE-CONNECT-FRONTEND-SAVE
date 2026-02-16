@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { CreditCard, Check, Smartphone } from 'lucide-react';
+import Spinner from '../../../../components/ui/Spinner';
 import toast from 'react-hot-toast';
 
 const Step5Paiement = ({ data, updateData, onSubmit, onBack }) => {
@@ -7,6 +8,7 @@ const Step5Paiement = ({ data, updateData, onSubmit, onBack }) => {
     const [selectedPlan, setSelectedPlan] = useState(data.subscriptionPlan || '');
     const [paymentMethod, setPaymentMethod] = useState(data.paymentMethod || '');
     const [paymentPhone, setPaymentPhone] = useState(data.paymentPhone || '');
+    const [isSubmitting, setIsSubmitting] = useState(false);
 
     const plans = [
         {
@@ -39,7 +41,7 @@ const Step5Paiement = ({ data, updateData, onSubmit, onBack }) => {
         }
     ];
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
 
         if (!paymentPhone || paymentPhone.length < 10) {
@@ -47,12 +49,21 @@ const Step5Paiement = ({ data, updateData, onSubmit, onBack }) => {
             return;
         }
 
+        setIsSubmitting(true);
         updateData({
             subscriptionPlan: selectedPlan,
             paymentMethod: paymentMethod,
             paymentPhone: paymentPhone
         });
-        onSubmit(); // Call the final submit function
+
+        try {
+            await onSubmit(); // Call the final submit function (async)
+        } catch (error) {
+            // Error is already handled in RegisterPage.handleSubmit
+            console.error('Submit error:', error);
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     return (
@@ -271,21 +282,26 @@ const Step5Paiement = ({ data, updateData, onSubmit, onBack }) => {
                         onClick={onBack}
                         className="btn btn-light"
                         style={{ padding: '0.875rem 1.5rem' }}
+                        disabled={isSubmitting}
                     >
                         ← Retour
                     </button>
                     <button
                         type="submit"
-                        disabled={!selectedPlan || !paymentMethod || !paymentPhone}
+                        disabled={!selectedPlan || !paymentMethod || !paymentPhone || isSubmitting}
                         className="btn btn-primary"
                         style={{
                             flex: 1,
                             padding: '0.875rem',
-                            opacity: selectedPlan && paymentMethod && paymentPhone ? 1 : 0.5,
-                            cursor: selectedPlan && paymentMethod && paymentPhone ? 'pointer' : 'not-allowed'
+                            opacity: (selectedPlan && paymentMethod && paymentPhone && !isSubmitting) ? 1 : 0.5,
+                            cursor: (selectedPlan && paymentMethod && paymentPhone && !isSubmitting) ? 'pointer' : 'not-allowed'
                         }}
                     >
-                        Confirmer & Créer le compte
+                        {isSubmitting ? (
+                            <><Spinner size="sm" color="white" /> <span style={{ marginLeft: '0.5rem' }}>Création en cours...</span></>
+                        ) : (
+                            'Confirmer & Créer le compte'
+                        )}
                     </button>
                 </div>
             </form>

@@ -535,33 +535,32 @@ button {
 
 @media print {
 
-  /* Hide everything and show only the printed document */
-  body * {
-    visibility: hidden;
+  /* Reset page margins */
+  @page {
+    margin: 10mm;
+    size: A4;
   }
 
-  .printable-document,
-  .printable-document * {
-    visibility: visible;
-  }
-
-  .printable-document {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    margin: 0;
-    padding: 0;
-    box-shadow: none !important;
-    border: none !important;
-  }
-
-  /* Hide sidebar, headers, and buttons */
+  /* Hide sidebar, headers, buttons and no-print elements */
+  .no-print,
   .sidebar,
   header,
-  .btn,
-  .btn-icon,
-  .no-print {
+  nav {
     display: none !important;
+  }
+
+  /* Ensure colors print correctly */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Basic print styles for printable documents */
+  .printable-document {
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    page-break-inside: avoid;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 }

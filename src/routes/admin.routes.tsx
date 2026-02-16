@@ -12,8 +12,10 @@ import PlatformConfigPage from '../pages/admin/platform/PlatformConfigPage';
 import GlobalReportingPage from '../pages/admin/platform/GlobalReportingPage';
 import UserListPage from '../pages/admin/platform/users/UserListPage';
 import UserCreatePage from '../pages/admin/platform/users/UserCreatePage';
+import ProfileManagementPage from '../pages/admin/platform/profiles/ProfileManagementPage';
 import FneVerificationPage from '../pages/admin/platform/FneVerificationPage';
 import SettingsPage from '../pages/shared/settings/SettingsPage';
+import NotificationPage from '../pages/admin/notifications/NotificationPage';
 
 // Shared Pages (Used in Admin)
 import InvoiceListPage from '../pages/shared/invoices/InvoiceListPage';
@@ -35,10 +37,11 @@ import { userRoles } from '../types/roles';
 
 export const AdminRoutes = (
     <>
-        <Route element={<RequireRole allowedRoles={[userRoles.ADMIN, userRoles.COMPLIANCE, userRoles.FINANCE, userRoles.SUPPORT, userRoles.AUDITOR]} />}>
+        <Route element={<RequireRole allowedRoles={[userRoles.SUPER_ADMIN, userRoles.ADMIN, userRoles.COMPLIANCE, userRoles.FINANCE, userRoles.SUPPORT, userRoles.AUDITOR]} />}>
             <Route path="/admin/dashboard" element={<AdminLayout />}>
                 <Route index element={<AdminDashboardHome />} />
                 <Route path="profile" element={<SettingsPage />} />
+                <Route path="notifications" element={<NotificationPage />} />
 
                 {/* Gestion */}
                 <Route path="clients" element={<ClientListPage />} />
@@ -64,6 +67,7 @@ export const AdminRoutes = (
                 <Route path="users" element={<UserListPage />} />
                 <Route path="users/new" element={<UserCreatePage />} />
                 <Route path="users/:id" element={<UserCreatePage />} />
+                <Route path="profiles" element={<ProfileManagementPage />} />
                 <Route path="vendors" element={<VendorManagementPage />} />
                 <Route path="fne-verification" element={<FneVerificationPage />} />
                 <Route path="config" element={<PlatformConfigPage />} />

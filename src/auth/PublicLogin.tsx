@@ -18,7 +18,7 @@ import { userRoles, isAdminRole } from '../types/roles';
 const PublicLogin = () => {
     const { login } = useAuth();
     const navigate = useNavigate();
-    const [email, setEmail] = useState('');
+    const [identifier, setIdentifier] = useState('');
     const [password, setPassword] = useState('');
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
@@ -29,7 +29,7 @@ const PublicLogin = () => {
         setLoading(true);
 
         try {
-            const result = await login(email, password);
+            const result = await login(identifier, password);
 
             if (!result.success) {
                 setError(result.error || 'Échec de la connexion');
@@ -76,11 +76,11 @@ const PublicLogin = () => {
 
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
                 <Input
-                    label="Adresse email"
-                    type="email"
-                    placeholder="vendor@fne.ci"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    label="Adresse email ou Téléphone"
+                    type="text"
+                    placeholder="Ex: email@exemple.com ou 0708091011"
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
                     required
                 />
 

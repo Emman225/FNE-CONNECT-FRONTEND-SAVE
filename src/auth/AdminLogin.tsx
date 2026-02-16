@@ -8,7 +8,7 @@ import { userRoles, isAdminRole } from '../types/roles';
 const AdminLogin = () => {
     const { login } = useAuth();
     const navigate = useNavigate();
-    const [email, setEmail] = useState('');
+    const [identifier, setIdentifier] = useState('');
     const [password, setPassword] = useState('');
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
@@ -23,7 +23,7 @@ const AdminLogin = () => {
         setLoading(true);
 
         try {
-            const result = await login(email, password);
+            const result = await login(identifier, password);
 
             if (!result.success) {
                 setError(result.error || 'Échec de la connexion');
@@ -82,7 +82,7 @@ const AdminLogin = () => {
 
                 <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
 
-                    {/* Email Input */}
+                    {/* Email ou Téléphone Input */}
                     <div>
                         <label style={{
                             display: 'block',
@@ -91,7 +91,7 @@ const AdminLogin = () => {
                             color: '#334155',
                             marginBottom: '0.25rem'
                         }}>
-                            Email
+                            Email ou Téléphone
                         </label>
                         <div style={{ position: 'relative' }}>
                             <div style={{
@@ -104,10 +104,10 @@ const AdminLogin = () => {
                                 <User size={16} />
                             </div>
                             <input
-                                type="email"
-                                placeholder="admin@fne.ci"
-                                value={email}
-                                onChange={(e) => setEmail(e.target.value)}
+                                type="text"
+                                placeholder="admin@fne.ci ou 0708091011"
+                                value={identifier}
+                                onChange={(e) => setIdentifier(e.target.value)}
                                 required
                                 style={{
                                     width: '100%',

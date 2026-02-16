@@ -1,6 +1,7 @@
 // Role constants
 export const userRoles = {
     VENDOR: 'VENDOR',
+    SUPER_ADMIN: 'SUPER_ADMIN',
     ADMIN: 'ADMIN',
     COMPLIANCE: 'COMPLIANCE',
     FINANCE: 'FINANCE',
@@ -13,6 +14,7 @@ export type UserRole = typeof userRoles[keyof typeof userRoles];
 // Role labels for display
 export const roleLabels: Record<UserRole, string> = {
     [userRoles.VENDOR]: 'Vendeur',
+    [userRoles.SUPER_ADMIN]: 'Super Administrateur',
     [userRoles.ADMIN]: 'Administrateur Général',
     [userRoles.COMPLIANCE]: 'Agent de Conformité',
     [userRoles.FINANCE]: 'Administrateur Financier',
@@ -38,11 +40,11 @@ export const menuKeys = {
 
     // CONFORMITÉ
     CONFORMITE_AML: 'CONFORMITE_AML',
-    RAPPORTS_DGI: 'RAPPORTS_DGI',
 
     // ADMINISTRATION
     GESTION_VENDEURS: 'GESTION_VENDEURS',
     GESTION_UTILISATEURS: 'GESTION_UTILISATEURS',
+    GESTION_PROFILS: 'GESTION_PROFILS',
     CONFIGURATION: 'CONFIGURATION',
     REPORTING_GLOBAL: 'REPORTING_GLOBAL',
     VERIFICATION_FNE: 'VERIFICATION_FNE',
@@ -70,7 +72,6 @@ export type MenuKey = typeof menuKeys[keyof typeof menuKeys];
  * | Commissions       |    ✅   |  ✅   |     ❌     |   ✅    |   ❌    |    ✅    |
  * | Reversements      |    ✅   |  ✅   |     ❌     |   ✅    |   ❌    |    ✅    |
  * | Conformité AML    |    ❌   |  ✅   |     ✅     |   ❌    |   ❌    |    ✅    |
- * | Rapports DGI      |    ❌   |  ✅   |     ✅     |   ✅    |   ❌    |    ✅    |
  * | Gestion Vendeurs  |    ❌   |  ✅   |     ✅     |   ❌    |   ✅    |    ✅    |
  * | Configuration     |    ❌   |  ✅   |     ❌     |   ❌    |   ❌    |    ✅    |
  * | Reporting Global  |    ❌   |  ✅   |     ✅     |   ✅    |   ❌    |    ✅    |
@@ -88,6 +89,26 @@ export const rolePermissions: Record<UserRole, MenuKey[]> = {
         menuKeys.SETTINGS
     ],
 
+    // SUPER_ADMIN has access to EVERYTHING
+    [userRoles.SUPER_ADMIN]: [
+        menuKeys.DASHBOARD,
+        menuKeys.CLIENTS,
+        menuKeys.INVOICES,
+        menuKeys.QUOTES,
+        menuKeys.PROFORMAS,
+        menuKeys.PAYMENTS,
+        menuKeys.COMMISSIONS,
+        menuKeys.PAYOUTS,
+        menuKeys.CONFORMITE_AML,
+        menuKeys.GESTION_VENDEURS,
+        menuKeys.GESTION_UTILISATEURS,
+        menuKeys.GESTION_PROFILS,
+        menuKeys.CONFIGURATION,
+        menuKeys.REPORTING_GLOBAL,
+        menuKeys.VERIFICATION_FNE,
+        menuKeys.SETTINGS
+    ],
+
     [userRoles.ADMIN]: [
         menuKeys.DASHBOARD,
         menuKeys.CLIENTS,
@@ -98,9 +119,9 @@ export const rolePermissions: Record<UserRole, MenuKey[]> = {
         menuKeys.COMMISSIONS,
         menuKeys.PAYOUTS,
         menuKeys.CONFORMITE_AML,
-        menuKeys.RAPPORTS_DGI,
         menuKeys.GESTION_VENDEURS,
         menuKeys.GESTION_UTILISATEURS,
+        menuKeys.GESTION_PROFILS,
         menuKeys.CONFIGURATION,
         menuKeys.REPORTING_GLOBAL,
         menuKeys.VERIFICATION_FNE,
@@ -110,8 +131,7 @@ export const rolePermissions: Record<UserRole, MenuKey[]> = {
     [userRoles.COMPLIANCE]: [
         menuKeys.DASHBOARD,
         menuKeys.CONFORMITE_AML,
-        menuKeys.RAPPORTS_DGI,
-        menuKeys.GESTION_VENDEURS,
+                menuKeys.GESTION_VENDEURS,
         menuKeys.REPORTING_GLOBAL,
         menuKeys.SETTINGS
     ],
@@ -122,8 +142,7 @@ export const rolePermissions: Record<UserRole, MenuKey[]> = {
         menuKeys.PAYMENTS,
         menuKeys.COMMISSIONS,
         menuKeys.PAYOUTS,
-        menuKeys.RAPPORTS_DGI,
-        menuKeys.VERIFICATION_FNE,
+                menuKeys.VERIFICATION_FNE,
         menuKeys.REPORTING_GLOBAL,
         menuKeys.SETTINGS
     ],
@@ -144,8 +163,7 @@ export const rolePermissions: Record<UserRole, MenuKey[]> = {
         menuKeys.COMMISSIONS,
         menuKeys.PAYOUTS,
         menuKeys.CONFORMITE_AML,
-        menuKeys.RAPPORTS_DGI,
-        menuKeys.GESTION_VENDEURS,
+                menuKeys.GESTION_VENDEURS,
         menuKeys.CONFIGURATION,
         menuKeys.REPORTING_GLOBAL,
         menuKeys.SETTINGS
@@ -164,6 +182,7 @@ export const getAllowedMenuKeys = (role: UserRole): MenuKey[] => {
 
 // Admin roles (all roles except VENDOR)
 export const adminRoles: UserRole[] = [
+    userRoles.SUPER_ADMIN,
     userRoles.ADMIN,
     userRoles.COMPLIANCE,
     userRoles.FINANCE,
@@ -174,4 +193,9 @@ export const adminRoles: UserRole[] = [
 // Check if a role is an admin role
 export const isAdminRole = (role: UserRole): boolean => {
     return adminRoles.includes(role);
+};
+
+// Check if a role is super admin
+export const isSuperAdminRole = (role: UserRole): boolean => {
+    return role === userRoles.SUPER_ADMIN;
 };

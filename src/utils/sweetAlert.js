@@ -44,14 +44,14 @@ export const showAlert = {
             }
         });
     },
-    confirm: (title, text, confirmText = 'Confirmer', cancelText = 'Annuler') => {
+    confirm: (title, text, confirmText = 'Confirmer', cancelText = 'Annuler', isDanger = true) => {
         return MySwal.fire({
             title: title || 'Êtes-vous sûr ?',
             text: text,
             icon: 'warning',
             showCancelButton: true,
-            confirmButtonColor: 'var(--primary)',
-            cancelButtonColor: 'var(--danger)',
+            confirmButtonColor: isDanger ? 'var(--danger)' : 'var(--primary)',
+            cancelButtonColor: isDanger ? '#6c757d' : 'var(--danger)',
             confirmButtonText: confirmText,
             cancelButtonText: cancelText,
             reverseButtons: true,
@@ -97,6 +97,23 @@ export const showAlert = {
                 title: 'premium-swal-title'
             }
         });
+    },
+    fire: (options) => {
+        return MySwal.fire({
+            ...options,
+            confirmButtonColor: options.confirmButtonColor || 'var(--primary)',
+            cancelButtonColor: options.cancelButtonColor || '#6c757d',
+            customClass: {
+                popup: 'premium-swal-popup',
+                title: 'premium-swal-title',
+                confirmButton: 'premium-swal-button',
+                cancelButton: 'premium-swal-cancel-button',
+                ...(options.customClass || {})
+            }
+        });
+    },
+    showValidationMessage: (message) => {
+        MySwal.showValidationMessage(message);
     }
 };
 

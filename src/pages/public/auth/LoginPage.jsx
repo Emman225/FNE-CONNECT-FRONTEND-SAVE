@@ -2,44 +2,40 @@ import React, { useState } from 'react';
 import logo from '../../../../assets/logo.png';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, ShieldCheck, AlertCircle } from 'lucide-react';
+import Spinner from '../../../../components/ui/Spinner';
 
 import Input from '../../../../components/ui/Input';
 import InputPassword from '../../components/auth/InputPassword';
 import SplitAuthLayout from '../../components/auth/SplitAuthLayout';
 
-import { MOCK_USERS } from '../../../core/constants/mockUsers';
 import { useAuth } from '../../../../auth/AuthProvider';
 
 const LoginPage = () => {
     const navigate = useNavigate();
     const { login } = useAuth();
-    const [formData, setFormData] = useState({ phone: '', password: '' });
+    const [formData, setFormData] = useState({ identifier: '', password: '' });
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
         setLoading(true);
 
-        // Simulate API call
-        setTimeout(() => {
-            const user = MOCK_USERS.find(u => u.phone === formData.phone);
+        try {
+            // Use the AuthProvider's login function which handles everything
+            const result = await login(formData.identifier, formData.password);
 
-            if (user) {
-                // Verify password (simple check)
-                if (user.password === formData.password) {
-                    login(user); // Pass full user object
-                    navigate('/dashboard');
-                } else {
-                    setError('Mot de passe incorrect.');
-                    setLoading(false);
-                }
+            if (result.success) {
+                navigate('/dashboard');
             } else {
-                setError('Aucun compte trouvé avec ce numéro.');
-                setLoading(false);
+                setError(result.error || 'Identifiants incorrects');
             }
-        }, 1000);
+        } catch (err) {
+            setError(err.message || 'Erreur de connexion au serveur');
+        } finally {
+            setLoading(false);
+        }
     };
 
     // Left side form content
@@ -67,10 +63,10 @@ const LoginPage = () => {
 
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
                 <Input
-                    label="Numéro de téléphone"
-                    placeholder="Ex: 0708091011"
-                    value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                    label="Adresse email ou Téléphone"
+                    placeholder="Ex: email@exemple.com ou 0708091011"
+                    value={formData.identifier}
+                    onChange={(e) => setFormData({ ...formData, identifier: e.target.value })}
                     required
                 />
 
@@ -129,7 +125,11 @@ const LoginPage = () => {
                     className="btn btn-primary"
                     style={{ width: '100%', padding: '0.875rem', marginTop: '0.5rem' }}
                 >
-                    {loading ? 'Connexion en cours...' : (
+                    {loading ? (
+                        <>
+                            <Spinner size="sm" color="white" /> <span style={{ marginLeft: '0.5rem' }}>Connexion en cours...</span>
+                        </>
+                    ) : (
                         <>
                             Se connecter <ArrowRight size={18} />
                         </>

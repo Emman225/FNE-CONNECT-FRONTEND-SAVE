@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { X, Upload, FileText, CheckCircle } from 'lucide-react';
+import { X, Upload, FileText } from 'lucide-react';
+import Spinner from '../../../../components/ui/Spinner';
 import Button from '../../../../components/ui/Button';
 import { useNotifications } from '../../../../context/NotificationContext';
+import invoiceService from '../../../../services/invoiceService';
 
 const FneUploadModal = ({ isOpen, onClose, invoice, onUploadSuccess }) => {
     const [file, setFile] = useState(null);
@@ -13,6 +15,12 @@ const FneUploadModal = ({ isOpen, onClose, invoice, onUploadSuccess }) => {
     const handleFileChange = (e) => {
         const selectedFile = e.target.files[0];
         if (selectedFile && selectedFile.type === 'application/pdf') {
+            // Check file size (max 5MB)
+            if (selectedFile.size > 5 * 1024 * 1024) {
+                showError("Le fichier ne doit pas dépasser 5 Mo.");
+                setFile(null);
+                return;
+            }
             setFile(selectedFile);
         } else {
             showError("Veuillez sélectionner un fichier PDF valide.");
@@ -27,14 +35,25 @@ const FneUploadModal = ({ isOpen, onClose, invoice, onUploadSuccess }) => {
         }
 
         setIsUploading(true);
-        // Simulate API call
-        setTimeout(() => {
-            setIsUploading(false);
-            showSuccess(`Facture FNE pour ${invoice.number} téléversée avec succès !`);
+        try {
+            await invoiceService.uploadFneFile(invoice.id, file);
+            showSuccess(`Facture FNE pour ${invoice.number || invoice.invoice_number} téléversée avec succès !`);
             if (onUploadSuccess) onUploadSuccess(invoice.id);
             onClose();
             setFile(null);
-        }, 2000);
+        } catch (error) {
+            console.error('Error uploading FNE file:', error);
+            showError(error.message || "Erreur lors du téléversement du fichier FNE.");
+        } finally {
+            setIsUploading(false);
+        }
+    };
+
+    const handleClose = () => {
+        if (!isUploading) {
+            setFile(null);
+            onClose();
+        }
     };
 
     return (
@@ -61,15 +80,17 @@ const FneUploadModal = ({ isOpen, onClose, invoice, onUploadSuccess }) => {
                 padding: '2rem'
             }}>
                 <button
-                    onClick={onClose}
+                    onClick={handleClose}
+                    disabled={isUploading}
                     style={{
                         position: 'absolute',
                         top: '1rem',
                         right: '1rem',
                         background: 'none',
                         border: 'none',
-                        cursor: 'pointer',
-                        color: 'var(--text-secondary)'
+                        cursor: isUploading ? 'not-allowed' : 'pointer',
+                        color: 'var(--text-secondary)',
+                        opacity: isUploading ? 0.5 : 1
                     }}
                 >
                     <X size={20} />
@@ -89,7 +110,9 @@ const FneUploadModal = ({ isOpen, onClose, invoice, onUploadSuccess }) => {
                         <Upload size={30} color="var(--primary)" />
                     </div>
                     <h2 style={{ fontSize: '1.5rem', fontWeight: '700', marginBottom: '0.5rem' }}>Téléverser Facture FNE</h2>
-                    <p style={{ color: 'var(--text-secondary)' }}>Joindre le document officiel pour la facture {invoice.number}</p>
+                    <p style={{ color: 'var(--text-secondary)' }}>
+                        Joindre le document officiel pour la facture {invoice.number || invoice.invoice_number}
+                    </p>
                 </div>
 
                 <div
@@ -99,17 +122,19 @@ const FneUploadModal = ({ isOpen, onClose, invoice, onUploadSuccess }) => {
                         padding: '2rem',
                         textAlign: 'center',
                         backgroundColor: 'var(--bg-main)',
-                        cursor: 'pointer',
+                        cursor: isUploading ? 'not-allowed' : 'pointer',
                         marginBottom: '2rem',
-                        position: 'relative'
+                        position: 'relative',
+                        opacity: isUploading ? 0.7 : 1
                     }}
-                    onClick={() => document.getElementById('fne-upload-input').click()}
+                    onClick={() => !isUploading && document.getElementById('fne-upload-input').click()}
                 >
                     <input
                         id="fne-upload-input"
                         type="file"
                         accept=".pdf"
                         onChange={handleFileChange}
+                        disabled={isUploading}
                         style={{ display: 'none' }}
                     />
 
@@ -127,11 +152,18 @@ const FneUploadModal = ({ isOpen, onClose, invoice, onUploadSuccess }) => {
                 </div>
 
                 <div style={{ display: 'flex', gap: '1rem' }}>
-                    <Button variant="outline" onClick={onClose} style={{ flex: 1 }} disabled={isUploading}>
+                    <Button variant="outline" onClick={handleClose} style={{ flex: 1 }} disabled={isUploading}>
                         Annuler
                     </Button>
                     <Button onClick={handleUpload} style={{ flex: 1 }} disabled={!file || isUploading}>
-                        {isUploading ? 'Importation...' : 'Téléverser'}
+                        {isUploading ? (
+                            <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                <Spinner size="xs" color="white" />
+                                Importation...
+                            </span>
+                        ) : (
+                            'Téléverser'
+                        )}
                     </Button>
                 </div>
             </div>

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import Button from '../../../../components/ui/Button';
 import { X, Wallet, CreditCard, Smartphone } from 'lucide-react';
+import Spinner from '../../../../components/ui/Spinner';
 import { usePaymentStore } from '../../../../hooks/usePaymentStore';
 import { useNotifications } from '../../../../context/NotificationContext';
 import { formatCurrency } from '../../../../utils/financialUtils';
@@ -285,7 +286,11 @@ const CommissionPaymentModal = ({ isOpen, onClose, commission, invoice }) => {
                             style={{ flex: 1 }}
                             disabled={isPaying}
                         >
-                            {isPaying ? 'Paiement en cours...' : `Payer ${formatCurrency(commission.amount)}`}
+                            {isPaying ? (
+                                <><Spinner size="sm" color="white" /> <span style={{ marginLeft: '0.5rem' }}>Paiement en cours...</span></>
+                            ) : (
+                                `Payer ${formatCurrency(commission.amount)}`
+                            )}
                         </Button>
                     </div>
                 </div>

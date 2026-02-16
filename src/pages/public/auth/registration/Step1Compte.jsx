@@ -1,16 +1,39 @@
-import React, { useState } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import { useState } from 'react';
+import { Eye, EyeOff, AlertCircle } from 'lucide-react';
+import Spinner from '../../../../components/ui/Spinner';
 import toast from 'react-hot-toast';
+import authService from '../../../../services/authService';
 
 const Step1Compte = ({ data, updateData, onNext }) => {
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [otpSent, setOtpSent] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
+    const [fieldErrors, setFieldErrors] = useState({ phone: '', email: '' });
 
-    const handleSendOTP = () => {
+    const validateEmail = (email) => {
+        return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    };
+
+    const clearFieldError = (field) => {
+        setFieldErrors(prev => ({ ...prev, [field]: '' }));
+    };
+
+    const handleSendOTP = async () => {
+        // Clear previous errors
+        setFieldErrors({ phone: '', email: '' });
+
+        // Validate all required fields
+        if (!data.email || !validateEmail(data.email)) {
+            toast.error('Veuillez renseigner une adresse email valide.');
+            return;
+        }
         if (!data.phone || !data.password || !data.confirmPassword) {
             toast.error('Veuillez remplir tous les champs avant de demander le code OTP.');
+            return;
+        }
+        if (data.password.length < 8) {
+            toast.error('Le mot de passe doit contenir au moins 8 caractères.');
             return;
         }
         if (data.password !== data.confirmPassword) {
@@ -19,12 +42,47 @@ const Step1Compte = ({ data, updateData, onNext }) => {
         }
 
         setIsLoading(true);
-        // Simulate API call
-        setTimeout(() => {
-            setIsLoading(false);
+
+        try {
+            // Check phone/email availability before sending OTP
+            const checkResult = await authService.checkAvailability({
+                phone: data.phone,
+                email: data.email,
+            });
+
+            if (!checkResult.success) {
+                const errors = checkResult.errors || {};
+                const newFieldErrors = { phone: '', email: '' };
+
+                if (errors.phone) {
+                    newFieldErrors.phone = Array.isArray(errors.phone) ? errors.phone[0] : errors.phone;
+                }
+                if (errors.email) {
+                    newFieldErrors.email = Array.isArray(errors.email) ? errors.email[0] : errors.email;
+                }
+
+                setFieldErrors(newFieldErrors);
+
+                if (newFieldErrors.phone && newFieldErrors.email) {
+                    toast.error('Ce numéro de téléphone et cette adresse email sont déjà utilisés.');
+                } else if (newFieldErrors.phone) {
+                    toast.error('Ce numéro de téléphone est déjà associé à un compte.');
+                } else if (newFieldErrors.email) {
+                    toast.error('Cette adresse email est déjà associée à un compte.');
+                }
+
+                setIsLoading(false);
+                return;
+            }
+
+            // Availability OK, proceed with OTP
             setOtpSent(true);
             toast.success('Code OTP envoyé au ' + data.phone);
-        }, 1000);
+        } catch (error) {
+            toast.error('Erreur lors de la vérification. Veuillez réessayer.');
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     const handleVerifyOTP = (e) => {
@@ -59,6 +117,49 @@ const Step1Compte = ({ data, updateData, onNext }) => {
 
             <form onSubmit={handleVerifyOTP} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
 
+                {/* Email */}
+                <div style={otpSent ? { opacity: 0.7, pointerEvents: 'none' } : {}}>
+                    <label style={{
+                        display: 'block',
+                        marginBottom: '0.5rem',
+                        fontWeight: '500',
+                        fontSize: '0.875rem',
+                        color: 'var(--text-main)'
+                    }}>
+                        Adresse email <span style={{ color: 'red' }}>*</span>
+                    </label>
+                    <input
+                        type="email"
+                        className="input-field"
+                        placeholder="votre.email@exemple.com"
+                        value={data.email || ''}
+                        onChange={(e) => {
+                            updateData({ email: e.target.value });
+                            if (fieldErrors.email) clearFieldError('email');
+                        }}
+                        disabled={otpSent}
+                        style={fieldErrors.email ? { borderColor: '#dc2626', boxShadow: '0 0 0 2px rgba(220, 38, 38, 0.15)' } : {}}
+                    />
+                    {fieldErrors.email && (
+                        <div style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.4rem',
+                            marginTop: '0.4rem',
+                            padding: '0.5rem 0.75rem',
+                            backgroundColor: '#fef2f2',
+                            border: '1px solid #fecaca',
+                            borderRadius: '6px',
+                            color: '#dc2626',
+                            fontSize: '0.825rem',
+                            fontWeight: '500',
+                        }}>
+                            <AlertCircle size={15} style={{ flexShrink: 0 }} />
+                            {fieldErrors.email}
+                        </div>
+                    )}
+                </div>
+
                 {/* Phone Number */}
                 <div style={otpSent ? { opacity: 0.7, pointerEvents: 'none' } : {}}>
                     <label style={{
@@ -75,9 +176,31 @@ const Step1Compte = ({ data, updateData, onNext }) => {
                         className="input-field"
                         placeholder="07 00 00 00 00"
                         value={data.phone || ''}
-                        onChange={(e) => updateData({ phone: e.target.value })}
+                        onChange={(e) => {
+                            updateData({ phone: e.target.value });
+                            if (fieldErrors.phone) clearFieldError('phone');
+                        }}
                         disabled={otpSent}
+                        style={fieldErrors.phone ? { borderColor: '#dc2626', boxShadow: '0 0 0 2px rgba(220, 38, 38, 0.15)' } : {}}
                     />
+                    {fieldErrors.phone && (
+                        <div style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.4rem',
+                            marginTop: '0.4rem',
+                            padding: '0.5rem 0.75rem',
+                            backgroundColor: '#fef2f2',
+                            border: '1px solid #fecaca',
+                            borderRadius: '6px',
+                            color: '#dc2626',
+                            fontSize: '0.825rem',
+                            fontWeight: '500',
+                        }}>
+                            <AlertCircle size={15} style={{ flexShrink: 0 }} />
+                            {fieldErrors.phone}
+                        </div>
+                    )}
                 </div>
 
                 {/* Password Fields - Hidden after OTP sent */}
@@ -142,7 +265,11 @@ const Step1Compte = ({ data, updateData, onNext }) => {
                             className="btn btn-primary"
                             style={{ padding: '0.875rem', marginTop: '1rem' }}
                         >
-                            {isLoading ? 'Envoi...' : 'Demander Code OTP'}
+                            {isLoading ? (
+                                <><Spinner size="sm" color="white" /> <span style={{ marginLeft: '0.5rem' }}>Envoi...</span></>
+                            ) : (
+                                'Demander Code OTP'
+                            )}
                         </button>
                     </>
                 )}
@@ -189,7 +316,11 @@ const Step1Compte = ({ data, updateData, onNext }) => {
                                 className="btn btn-primary"
                                 style={{ flex: 1 }}
                             >
-                                {isLoading ? 'Vérification...' : 'Vérifier & Continuer'}
+                                {isLoading ? (
+                                    <><Spinner size="sm" color="white" /> <span style={{ marginLeft: '0.5rem' }}>Vérification...</span></>
+                                ) : (
+                                    'Vérifier & Continuer'
+                                )}
                             </button>
                         </div>
                     </div>

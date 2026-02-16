@@ -1,27 +1,45 @@
 import React from 'react';
 import { Navigate, useLocation, Outlet } from 'react-router-dom';
 import { useAuth } from './AuthProvider';
-import { UserRole } from '../types/roles';
+import { UserRole, isAdminRole } from '../types/roles';
+import Spinner from '../components/ui/Spinner';
 
 interface RequireRoleProps {
     allowedRoles: UserRole[];
 }
 
 const RequireRole: React.FC<RequireRoleProps> = ({ allowedRoles }) => {
-    const { user } = useAuth();
+    const { user, isLoading } = useAuth();
     const location = useLocation();
 
+    // Show loading spinner while checking authentication
+    if (isLoading) {
+        return (
+            <div style={{
+                display: 'flex',
+                justifyContent: 'center',
+                alignItems: 'center',
+                minHeight: '100vh',
+                backgroundColor: 'var(--bg-primary)'
+            }}>
+                <Spinner size="xl" color="primary" />
+            </div>
+        );
+    }
+
     if (!user) {
-        // Redirect to login if not authenticated
-        return <Navigate to="/auth/login" state={{ from: location }} replace />;
+        // Redirect to appropriate login page based on the route
+        const isAdminRoute = location.pathname.startsWith('/admin');
+        const loginPath = isAdminRoute ? '/admin' : '/auth/login';
+        return <Navigate to={loginPath} state={{ from: location }} replace />;
     }
 
     if (!allowedRoles.includes(user.role)) {
-        // Redirect to unauthorized page or dashboard if role is not allowed
-        // For now, redirect to dashboard or show unauthorized message
-        // If user is vendor trying to access admin, go to /dashboard (vendor dashboard)
-        // If user is admin trying to access vendor, go to /admin/dashboard
-        return <Navigate to="/unauthorized" state={{ from: location }} replace />;
+        // Redirect based on user role
+        if (isAdminRole(user.role)) {
+            return <Navigate to="/admin/dashboard" replace />;
+        }
+        return <Navigate to="/dashboard" replace />;
     }
 
     return <Outlet />;

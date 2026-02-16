@@ -37,7 +37,6 @@ const Step4Documents = ({ data, updateData, onNext, onBack }) => {
     const validate = () => {
         if (!data.cniRecto) { toast.error('Veuillez télécharger la CNI Recto.'); return false; }
         if (!data.cniVerso) { toast.error('Veuillez télécharger la CNI Verso.'); return false; }
-        if (!data.cniSelfie) { toast.error('Veuillez télécharger le Selfie avec CNI.'); return false; }
         if (!data.justificatifDomicile) { toast.error('Veuillez télécharger le Justificatif de domicile.'); return false; }
         return true;
     };
@@ -49,14 +48,14 @@ const Step4Documents = ({ data, updateData, onNext, onBack }) => {
         }
     };
 
-    const FileUploadBox = ({ label, field, inputRef, file }) => {
+    const FileUploadBox = ({ label, field, inputRef, file, required = true }) => {
         const isImage = file && file.type.startsWith('image/');
         const previewUrl = isImage ? URL.createObjectURL(file) : null;
 
         return (
             <div>
                 <label style={{ display: 'block', marginBottom: '0.75rem', fontWeight: '500', fontSize: '0.875rem', color: 'var(--text-main)' }}>
-                    {label} <span style={{ color: 'red' }}>*</span>
+                    {label} {required && <span style={{ color: 'red' }}>*</span>}
                 </label>
                 <div
                     onClick={() => !file && inputRef.current?.click()}
@@ -204,6 +203,7 @@ const Step4Documents = ({ data, updateData, onNext, onBack }) => {
                     field="cniSelfie"
                     inputRef={cniSelfieRef}
                     file={data.cniSelfie}
+                    required={false}
                 />
 
                 <FileUploadBox
